@@ -1,0 +1,65 @@
+name: Ashfall
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: node --test tests/*.test.mjs
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+        with:
+          name: game
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: ashfall-production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: game
+          path: dist
+      - name: Publish static files
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          PORT: ${{ vars.DEPLOY_PORT || '22' }}
+          HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+          PRIVATE_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          hosts=$(mktemp)
+          trap 'rm -f "$key" "$hosts"' EXIT
+          printf '%s\n' "$PRIVATE_KEY" > "$key"
+          printf 'ashfall %s\n' "$HOST_KEY" > "$hosts"
+          test -s dist/index.html
+          tar -czf - -C dist . | ssh -T -i "$key" -p "$PORT" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+            -o HostKeyAlgorithms=ssh-ed25519 -o StrictHostKeyChecking=yes -o HostKeyAlias=ashfall -o UserKnownHostsFile="$hosts" \
+            "vibe-deploy@$HOST" publish

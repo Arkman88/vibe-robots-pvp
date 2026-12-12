@@ -9,3 +9,5 @@
 В `public/assets` лежат игровые модели и звуки. Актуальные исходники Blender — `art/blender/Nvidra-Argus.blend` и `art/blender/Ashfall.blend`. Рендеры — в `art/renders`.
 
 [Состояние проекта, рабочие правила и дальнейший план](HANDOVER.md)
+
+[Настройка GitHub Actions, сервера и домена](DEPLOY.md)
