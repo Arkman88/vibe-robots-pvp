@@ -1,6 +1,5 @@
 @media (pointer: coarse) {
-  .open-pause {
-    z-index: 2;
+  .game-window .open-pause {
     top: max(8px, env(safe-area-inset-top));
     left: max(10px, env(safe-area-inset-left));
     min-height: 44px;
@@ -56,9 +55,9 @@
   border-radius: 50%;
   pointer-events: none;
 }
-.touch-jump, .touch-dash { bottom: calc(var(--floor) + var(--unit) * 2.5); }
-.touch-jump { left: calc(var(--edge-left) + var(--unit) * .25); }
-.touch-dash { left: calc(var(--edge-left) + var(--unit) * 1.55); }
+.touch-jump, .touch-dash { right: var(--edge-right); }
+.touch-jump { bottom: calc(var(--floor) + var(--unit) * 3.3); }
+.touch-dash { bottom: calc(var(--floor) + var(--unit) * 2.1); }
 .touch-controls .touch-fire {
   width: calc(var(--unit) * 1.55);
   right: calc(var(--edge-right) + var(--unit) * .25);

@@ -566,7 +566,16 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
       <button onClick={onLeave}>На сайт</button>
     </div>}
     {status === '' && paused === false && defeated === false &&
-      <button className="open-pause" onClick={pause} aria-label="Пауза">{touch ? 'Ⅱ' : 'Ⅱ　ESC'}</button>}
+      <button className="open-pause" aria-label="Пауза" onClick={pause}
+        onPointerDown={event => {
+          // A second finger may not generate a click while the joystick is held.
+          if (event.pointerType === 'touch') {
+            event.preventDefault()
+            pause()
+          }
+        }}>
+        {touch ? 'Ⅱ' : 'Ⅱ　ESC'}
+      </button>}
     {status === '' && paused && <GameMenu
       onLeave={onLeave} musicAvailable={Boolean(musicUrl)} canContinue={canContinue}
       onMainMenu={menu === 'pause' ? () => setMenu('main') : undefined}

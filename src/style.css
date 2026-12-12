@@ -25,7 +25,8 @@ header [role=group] button[aria-pressed=true] { background: #baff50; color: #101
   position: absolute;
   top: 18px;
   left: 3%;
-  z-index: 1;
+  z-index: 2;
+  touch-action: none;
   background: #0c171ee0;
   font-weight: 700;
 }
