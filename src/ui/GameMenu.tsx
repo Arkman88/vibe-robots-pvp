@@ -1,5 +1,8 @@
 import { type ReactNode, useState } from 'react'
 
+import { type Battle } from '../ai/difficulty'
+import { BattleSetup } from './BattleSetup'
+import { DIFFICULTY_LABELS } from './difficultyLabels'
 import { type Settings } from '../storage/createGameStorage'
 
 const SLIDERS = [
@@ -15,18 +18,23 @@ type MenuProps = {
   onMainMenu?: () => void
   canContinue: boolean
   onContinue: () => void
-  onNew: () => void
+  battle: Battle
+  onNew: (battle: Battle) => void
   settings: Settings
   onSettings: (settings: Settings) => void
   children: ReactNode
 }
 
-export const GameMenu = ({ musicAvailable, onLeave, onMainMenu, canContinue, onContinue, onNew, settings, onSettings, children }: MenuProps) => {
-  const [editing, setEditing] = useState(false)
+export const GameMenu = ({ battle, musicAvailable, onLeave, onMainMenu, canContinue, onContinue, onNew, settings, onSettings, children }: MenuProps) => {
+  const [page, setPage] = useState<'menu' | 'settings' | 'battle'>('menu')
+  const editing = page === 'settings'
   const { sound } = settings
 
+  if (page === 'battle') {
+    return <BattleSetup battle={battle} canContinue={canContinue} onNew={onNew} onBack={() => setPage('menu')} />
+  }
   return <header className="pause-menu">
-    <strong>ASHFALL　/　1 × 3</strong>
+    <strong>ASHFALL　/　1 × {battle.count} · {DIFFICULTY_LABELS[battle.difficulty]}</strong>
     <h2>{editing ? 'Настройки' : onMainMenu ? 'Пауза' : 'VIBE ROBOTS'}</h2>
     {editing ? <>
       <button aria-pressed={sound} onClick={() => onSettings({ ...settings, sound: !sound })}>
@@ -41,11 +49,11 @@ export const GameMenu = ({ musicAvailable, onLeave, onMainMenu, canContinue, onC
         </label>
       )}
       {children}
-      <button className="resume" onClick={() => setEditing(false)}>Назад</button>
+      <button className="resume" onClick={() => setPage('menu')}>Назад</button>
     </> : <>
       <button className={canContinue ? 'resume' : ''} disabled={!canContinue} onClick={onContinue}>Продолжить</button>
-      <button className={canContinue ? '' : 'resume'} onClick={onNew}>Начать новую игру</button>
-      <button onClick={() => setEditing(true)}>Настройки</button>
+      <button className={canContinue ? '' : 'resume'} onClick={() => setPage('battle')}>Начать новую игру</button>
+      <button onClick={() => setPage('settings')}>Настройки</button>
       {onMainMenu
         ? <button onClick={onMainMenu}>В главное меню</button>
         : <button onClick={onLeave}>На сайт</button>}

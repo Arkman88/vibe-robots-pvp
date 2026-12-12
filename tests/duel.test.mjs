@@ -18,6 +18,7 @@ const hooks = registerHooks({
   }
 })
 const { createRobotAnimation } = await import('../src/robots/animation/createRobotAnimation.ts')
+const { loadAshfallAssets } = await import('../src/maps/ashfall/loadAshfallAssets.ts')
 const { createAshfallBounds } = await import('../src/maps/ashfall/createAshfallBounds.ts')
 const { createGameStorage } = await import('../src/storage/createGameStorage.ts')
 const { createCombatFeedback } = await import('../src/combat/createCombatFeedback.ts')
@@ -53,13 +54,13 @@ const mockSounds = t => {
   return { sounds, tracks }
 }
 
-const setup = (t, map = district.scene, effectsVolume) => {
+const setup = (t, map = district.scene, effectsVolume, difficulty) => {
   const { sounds, tracks } = mockSounds(t)
   const scene = new Scene()
   const bounds = createAshfallBounds()
   const hits = []
   const duel = createDuel(health => hits.push(health))
-  const enemy = createEnemyArgus({ id: 0, scene, model: argus.scene, animations: argus.animations, bounds, duel,
+  const enemy = createEnemyArgus({ difficulty, id: 0, scene, model: argus.scene, animations: argus.animations, bounds, duel,
     district: map, effectsVolume, audible: () => true, play: track => {
       track.paused = false
       sounds.push(track.src.split('/').at(-1))
@@ -787,6 +788,12 @@ test('browser checkpoint restores an unfinished fight and keeps settings after c
   const loaded = createGameStorage(2).load()
 
   assert.deepEqual(loaded, game)
+  for (const difficulty of ['easy', 'normal', 'hard']) {
+    const single = { ...game, difficulty, enemies: [pose], health: { player: 600, enemies: [8] } }
+
+    storage.save(single)
+    assert.deepEqual(storage.load(), single)
+  }
   duel.reset(loaded.health)
   ammo.reset(loaded.ammo)
   assert.equal(duel.playerHp, 600)
@@ -803,6 +810,8 @@ test('browser checkpoint restores an unfinished fight and keeps settings after c
   assert.equal(storage.load(), null)
   assert.deepEqual(storage.settings(), settings)
   for (const invalid of [
+    { difficulty: 'unknown' }, { difficulty: null },
+    { enemies: [pose, pose, pose], health: { player: 600, enemies: [8, 9, 10] } },
     { enemies: [pose] }, { health: { player: 0, enemies: [1, 1] } },
     { health: { player: 10, enemies: [0, 0] } }, { player: { ...pose, x: 300 } },
     { ammo: { ...game.ammo, rounds: -1 } }
@@ -1063,4 +1072,106 @@ test('robots sharing GLB clips keep independent animation and disposal state', t
   assert.equal(player.walk.time, .5)
   player.transition(player.idle)
   assert.deepEqual(changes, [true, false])
+})
+
+test('Ashfall loads only the district and one shared Argus asset pair', async t => {
+  const requests = []
+  const { district, getRobot, disposeAssets } = await loadAshfallAssets({
+    async loadAsync(path) {
+      const scene = new Object3D()
+
+      requests.push(path)
+      scene.name = path
+      return { scene }
+    }
+  })
+  const { model, wreck } = getRobot('Argus')
+
+  t.after(disposeAssets)
+  assert.equal(district.name, '/assets/ashfall/district.glb')
+  assert.equal(model.scene.name, '/assets/nvidra-argus/argus.glb')
+  assert.equal(wreck.name, '/assets/nvidra-argus/wreck.glb')
+  assert.deepEqual(requests.sort(), [district.name, model.scene.name, wreck.name].sort())
+})
+
+test('a failed load releases both completed and late assets', async () => {
+  const late = Promise.withResolvers()
+  const disposed = []
+  const loader = {
+    async loadAsync(path) {
+      const scene = new Mesh()
+
+      scene.geometry.addEventListener('dispose', () => disposed.push(path))
+      if (path.endsWith('wreck.glb')) {
+        throw new Error('missing wreck')
+      }
+      if (path.endsWith('argus.glb')) {
+        await late.promise
+      }
+      return { scene }
+    }
+  }
+
+  await assert.rejects(loadAshfallAssets(loader), /missing wreck/)
+  assert.deepEqual(disposed, ['/assets/ashfall/district.glb'])
+  late.resolve()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(disposed, ['/assets/ashfall/district.glb', '/assets/nvidra-argus/argus.glb'])
+})
+
+test('restarting with a different squad size updates targets and victory together', t => {
+  const scene = new Scene()
+  const damage = createDamageVisuals(scene)
+  const snapshots = []
+  const duel = createDuel(health => snapshots.push(health), 3)
+  const options = {
+    scene, damage, duel, model: argus.scene, animations: argus.animations, district: district.scene,
+    bounds: createAshfallBounds(), wreck: new Object3D(), audible: () => false, play() {}
+  }
+
+  mockSounds(t)
+  t.after(() => damage.dispose())
+  for (const count of [3, 1, 2, 3]) {
+    duel.reset(undefined, count)
+    const squad = createEnemySquad(options)
+
+    assert.equal(squad.members.length, count)
+    assert.deepEqual(snapshots.at(-1).enemies, Array(count).fill(1000))
+    assert.equal(duel.enemyHp(count), 0)
+    for (const member of squad.members) {
+      assert.equal(duel.victory, false)
+      while (member.hp > 0) {
+        duel.hitEnemy('Rocket', member.id)
+      }
+    }
+    assert.ok(duel.victory)
+    squad.dispose()
+  }
+})
+
+test('higher difficulty shortens reaction time and increases attack frequency', t => {
+  const results = ['easy', 'normal', 'hard'].map(difficulty => {
+    const { enemy, player, duel, run, sounds } = setup(t, district.scene, undefined, difficulty)
+    const { position } = enemy.model
+
+    enemy.restore(0, 12, Math.PI)
+    player.position.set(0, 0, 0)
+    duel.start()
+    enemy.incomingRocket(.5)
+    run(.2)
+    const lateral = Math.abs(position.x)
+
+    run(9)
+    enemy.dispose()
+    return {
+      lateral,
+      bursts: sounds.filter(name => name === 'machine-gun.wav').length,
+      rockets: sounds.filter(name => name === 'missile-launch.wav').length
+    }
+  })
+  const [easy, normal, hard] = results
+
+  for (const key of ['lateral', 'bursts', 'rockets']) {
+    assert.ok(easy[key] < normal[key] && normal[key] < hard[key], JSON.stringify(results))
+  }
 })

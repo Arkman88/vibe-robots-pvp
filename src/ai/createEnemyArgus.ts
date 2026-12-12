@@ -12,8 +12,8 @@ import { createRobotAnimation } from '../robots/animation/createRobotAnimation'
 import { createArgusBody } from '../robots/argus/createArgusBody'
 import { GROUND_Y, SPAWNS } from '../maps/ashfall/ashfallLayout'
 import { createEnemyFire, type EnemyFireOptions } from './createEnemyFire'
+import { AI_PROFILES, DEFAULT_DIFFICULTY } from './difficulty'
 
-const REACTION_SECONDS = .12
 const STRAFE_RANGE_METERS = 8
 const STRAFE_SECONDS = 1.5
 const NO_NEIGHBORS: readonly Box3[] = []
@@ -24,7 +24,8 @@ export type EnemyOptions = EnemyFireOptions & {
   bounds: ReturnType<typeof createAshfallBounds>
 }
 
-export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, district, play, effectsVolume, audible }: EnemyOptions) => {
+export const createEnemyArgus = ({ difficulty = DEFAULT_DIFFICULTY, id, scene, model, animations, bounds, duel, district, play, effectsVolume, audible }: EnemyOptions) => {
+  const { reactionSeconds } = AI_PROFILES[difficulty]
   const spawn = SPAWNS[id]
   const enemy = clone(model)
   const { position } = enemy
@@ -45,7 +46,7 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
   if (sensor === undefined || spawn === undefined) {
     throw new Error(`Missing spawn or Sensor bone for Argus ${id}`)
   }
-  const fire = createEnemyFire({ id, scene, district, duel, play, effectsVolume, audible }, sensor)
+  const fire = createEnemyFire({ difficulty, id, scene, district, duel, play, effectsVolume, audible }, sensor)
   const { effects } = fire
 
   position.set(spawn.x, GROUND_Y, spawn.z)
@@ -72,8 +73,8 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
 
   return {
     incomingRocket(seconds: number) {
-      if (seconds > REACTION_SECONDS && maneuver.active === false && reaction === 0) {
-        reaction = REACTION_SECONDS
+      if (seconds > reactionSeconds && maneuver.active === false && reaction === 0) {
+        reaction = reactionSeconds
       }
     },
     restore(x: number, z: number, yaw: number) {

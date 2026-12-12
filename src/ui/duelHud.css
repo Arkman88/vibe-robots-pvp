@@ -27,7 +27,8 @@
   background: #071018a6;
 }
 .duel-result h2 { font-size: 42px; margin: 0 0 16px; }
-.duel-result button { color: #10171d; background: #baff50; font-weight: 700; }
+.duel-result button + button { margin-top: 10px; }
+.duel-result button:first-of-type { color: #10171d; background: #baff50; font-weight: 700; }
 .victory-notice {
   position: absolute;
   top: 92px;

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  MathUtils, DirectionalLight, Fog, HemisphereLight, Mesh, Vector3,
-  PerspectiveCamera, Scene, SkinnedMesh,
+  MathUtils, DirectionalLight, Fog, HemisphereLight, Vector3,
+  PerspectiveCamera, Scene,
   WebGLRenderer
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 import { TouchControls } from '../ui/TouchControls'
 import { createTouchInput, type TouchAction } from '../player/createTouchInput'
+import { DEFAULT_DIFFICULTY, type Battle } from '../ai/difficulty'
 import { GameMenu } from '../ui/GameMenu'
 import { createGameStorage, type SaveGame, type Settings } from '../storage/createGameStorage'
 import { createCombatHud } from '../ui/createCombatHud'
@@ -25,6 +26,7 @@ import { createArgusAmmo } from '../robots/argus/weapons/createArgusAmmo'
 import { createPlayerController } from '../player/createPlayerController'
 import { createArgusEffects } from '../robots/argus/weapons/createArgusEffects'
 import { createTurnSound } from '../audio/createTurnSound'
+import { loadAshfallAssets } from '../maps/ashfall/loadAshfallAssets'
 import { createAshfallBounds } from '../maps/ashfall/createAshfallBounds'
 
 const [musicUrl] = Object.values(import.meta.glob<string>('../audio/ashfall.{wav,mp3,ogg}', {
@@ -45,15 +47,19 @@ type SceneProps = { onLeave: () => void }
 export const NvidraScene = ({ onLeave }: SceneProps) => {
   const [health, setHealth] = useState<Health>(() => ({ player: MAX_HP, enemies: SPAWNS.map(() => MAX_HP) }))
   const defeated = health.player === 0
-  const restart = useRef<((saved?: SaveGame) => void) | null>(null)
+  const restart = useRef<((battle: Battle, saved?: SaveGame) => void) | null>(null)
   const checkpoint = useRef<(() => void) | null>(null)
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches ? createTouchInput() : undefined)
   const touchAction = useRef<((action: TouchAction, pressed: boolean) => void) | null>(null)
   const [saved] = useState(storage.load)
+  const [battle, setBattle] = useState<Battle>(() => ({
+    count: saved?.enemies.length ?? SPAWNS.length,
+    difficulty: saved?.difficulty ?? DEFAULT_DIFFICULTY
+  }))
   const [menu, setMenu] = useState<'start' | 'pause' | 'main' | null>('start')
   const paused = menu !== null
   const showHud = menu === null || menu === 'pause'
-  const canContinue = menu === 'start' ? saved !== null : menu === 'pause' || health.enemies.some(hp => hp > 0)
+  const canContinue = menu === 'start' ? saved !== null : menu === 'pause' || (health.player > 0 && health.enemies.some(hp => hp > 0))
   const [storageError, setStorageError] = useState(false)
   const [settings, setSettings] = useState(storage.settings)
   const preferences = useRef(settings)
@@ -175,7 +181,7 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
     const duel = createDuel((health, id) => {
       feedback.record(health, id)
       setHealth(health)
-    }, SPAWNS.length)
+    }, battle.count)
     const bounds = createAshfallBounds()
     const target = new Vector3()
     const aimPoint = new Vector3()
@@ -253,43 +259,24 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
       sun.position.set(19, 34, 16)
       scene.add(sun, sun.target, new HemisphereLight(0xe0f5ff, 0xbda88a, 1.7))
 
-      Promise.all([
-        loader.loadAsync('/assets/nvidra-repair-drone/controls.glb'),
-        loader.loadAsync('/assets/nvidra-argus/argus.glb'),
-        loader.loadAsync('/assets/nvidra-repair-drone/wreck.glb'),
-        loader.loadAsync('/assets/nvidra-argus/wreck.glb'),
-        loader.loadAsync('/assets/ashfall/district.glb')
-      ]).then(([repair, argus, repairWreck, argusWreck, { scene: district }]) => {
-        const models = { 'Repair Drone': repair, Argus: argus }
-        const wrecks = { 'Repair Drone': repairWreck.scene, Argus: argusWreck.scene }
+      loadAshfallAssets(loader).then(({ district, getRobot, disposeAssets }) => {
+        const argus = getRobot('Argus')
         const steps = audio.current
         const motor = torso.current
         let previous = performance.now()
-        const disposeAssets = () => {
-          for (const asset of [district, repair.scene, argus.scene, repairWreck.scene, argusWreck.scene]) {
-            asset.traverse(part => {
-              if (part instanceof Mesh) {
-                part.geometry.dispose()
-                part.material.dispose()
-              }
-              if (part instanceof SkinnedMesh) {
-                part.skeleton.dispose()
-              }
-            })
-          }
-        }
 
         if (active && steps && motor) {
           const tracks = { Quick: quick, Heavy: spin, Pulse: pulse, Dash: dash, Jump: jump, Landing: landing }
           const damage = createDamageVisuals(scene)
+          let { difficulty } = battle
           let selected = robot
-          let drone = models[selected].scene
+          let drone = getRobot(selected).model.scene
           const spawnSquad = () => createEnemySquad({
-            damage, wreck: wrecks.Argus,
-            scene, model: argus.scene, animations: argus.animations, bounds, duel, district, play: playSound, effectsVolume, audible
+            difficulty, damage, wreck: argus.wreck,
+            scene, model: argus.model.scene, animations: argus.model.animations, bounds, duel, district, play: playSound, effectsVolume, audible
           })
           let squad = spawnSquad()
-          const sensor = argus.scene.getObjectByName('Sensor')
+          const sensor = argus.model.scene.getObjectByName('Sensor')
           const bindRobot = (name: Robot) => {
             effects.current = name === 'Argus' && sensor ? createArgusEffects({
               duel, targets: squad.members, ammo, scene, sensor, district, aim: camera,
@@ -298,7 +285,7 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
 
             return createPlayerController({
               scene, touch, effects: effects.current,
-              robot: name, drone, animations: models[name].animations, camera, canvas: current, steps,
+              robot: name, drone, animations: getRobot(name).model.animations, camera, canvas: current, steps,
               onContact: action => squad.strike(drone, action),
               onActionSound: action => {
                 const track = action ? tracks[action].current : null
@@ -346,6 +333,7 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
           const save = () => {
             if (playing) {
               const game = duel.over ? null : {
+                difficulty,
                 player: { x: drone.position.x, z: drone.position.z, yaw: 2 * Math.atan2(drone.quaternion.y, drone.quaternion.w) },
                 enemies: squad.members.map(({ model: { position, quaternion } }) => ({
                   x: position.x, z: position.z, yaw: 2 * Math.atan2(quaternion.y, quaternion.w)
@@ -377,13 +365,16 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
           checkpoint.current = save
           window.addEventListener('pagehide', save)
           document.addEventListener('visibilitychange', onVisibility)
-          restart.current = saved => {
+          restart.current = (nextBattle, saved) => {
             stopAudio()
             controller.dispose()
             squad.dispose()
             damage.reset()
             drone.visible = true
-            duel.reset(saved?.health)
+            difficulty = nextBattle.difficulty
+            setBattle(nextBattle)
+            duel.reset(saved?.health, nextBattle.count)
+            hud.reset()
             feedback.reset(saved?.health)
             ammo.reset(saved?.ammo)
             drone.position.set(saved?.player.x ?? 0, GROUND_Y, saved?.player.z ?? 0)
@@ -412,9 +403,9 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
             }
           }
           selectRobot.current = name => {
-            const next = models[name].scene
+            const next = AVAILABLE_ROBOTS.includes(name) ? getRobot(name).model.scene : undefined
 
-            if (AVAILABLE_ROBOTS.includes(name) && next !== drone) {
+            if (next && next !== drone) {
               stopAudio()
               controller.dispose()
               selected = name
@@ -450,11 +441,6 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
             disposeAssets()
           }
           drone.position.y = GROUND_Y
-          for (const model of [repair, argus, repairWreck, argusWreck]) {
-            model.scene.traverse(part => {
-              part.castShadow = true
-            })
-          }
           district.traverse(part => {
             part.castShadow = true
             part.receiveShadow = true
@@ -497,7 +483,7 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
                 controller.reactToHit()
               }
               hud.update(drone.position, squad.members, displacement.lengthSq() > 0, controller.dashTime)
-              if (audible() && drone === argus.scene) {
+              if (audible() && drone === argus.model.scene) {
                 turn.update(turnSpeed, delta, effectsVolume())
               }
             }
@@ -506,7 +492,7 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
             }
             if (duel.defeated && drone.visible) {
               drone.position.y = GROUND_Y
-              damage.destroy(drone, wrecks[selected])
+              damage.destroy(drone, getRobot(selected).wreck)
               speed.current = 0
               music.current?.pause()
               stopAudio()
@@ -557,9 +543,11 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
     <audio ref={dash} preload="auto" src="/assets/nvidra-argus/dash.wav" />
     <audio ref={jump} preload="auto" src="/assets/nvidra-argus/jump.wav" />
     <audio ref={landing} preload="auto" src="/assets/nvidra-argus/landing.wav" />
-    <audio ref={quick} preload="auto" src="/assets/nvidra-repair-drone/quick.wav" />
-    <audio ref={spin} preload="auto" src="/assets/nvidra-repair-drone/spin.wav" />
-    <audio ref={pulse} preload="auto" src="/assets/nvidra-repair-drone/pulse.wav" />
+    {AVAILABLE_ROBOTS.includes('Repair Drone') && <>
+      <audio ref={quick} preload="auto" src="/assets/nvidra-repair-drone/quick.wav" />
+      <audio ref={spin} preload="auto" src="/assets/nvidra-repair-drone/spin.wav" />
+      <audio ref={pulse} preload="auto" src="/assets/nvidra-repair-drone/pulse.wav" />
+    </>}
     {status && <div className="load-status" role="status">
       {status}
       <button onClick={onLeave}>На сайт</button>
@@ -578,8 +566,8 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
     {status === '' && paused && <GameMenu
       onLeave={onLeave} musicAvailable={Boolean(musicUrl)} canContinue={canContinue}
       onMainMenu={menu === 'pause' ? () => setMenu('main') : undefined}
-      onContinue={menu === 'start' ? () => restart.current?.(saved ?? undefined) : resume}
-      onNew={() => restart.current?.()} settings={settings} onSettings={changeSettings}>
+      onContinue={menu === 'start' ? () => restart.current?.(battle, saved ?? undefined) : resume}
+      battle={battle} onNew={next => restart.current?.(next)} settings={settings} onSettings={changeSettings}>
       <div role="group" aria-label="Модель робота">
         {ROBOTS.map(name => (
           <button key={name} disabled={Boolean(status) || defeated || AVAILABLE_ROBOTS.includes(name) === false}
@@ -597,7 +585,7 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
         <TouchControls input={touch} onAction={(action, pressed) => touchAction.current?.(action, pressed)} />}
       <canvas tabIndex={0} ref={canvas} />
       {showHud && robot === 'Argus' && <ArgusHud ammo={ammo} active={paused === false && defeated === false} />}
-      {status === '' && showHud && <DuelHud health={health} restart={() => restart.current?.()} />}
+      {status === '' && showHud && <DuelHud health={health} restart={() => restart.current?.(battle)} onMainMenu={() => setMenu('main')} />}
       <div ref={overlay} className="combat-hud" aria-hidden="true" hidden={Boolean(status) || paused || defeated} />
     </div>
   </>

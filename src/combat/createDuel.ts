@@ -16,6 +16,9 @@ export const createDuel = (publish: (health: Health, id: number) => void, count 
   let started = false
 
   return {
+    get enemyCount() {
+      return enemies.length
+    },
     get defeated() {
       return player === 0
     },
@@ -57,10 +60,11 @@ export const createDuel = (publish: (health: Health, id: number) => void, count 
         publish({ player, enemies: enemies.slice() }, id)
       }
     },
-    reset(saved?: Health) {
+    reset(saved?: Health, size = saved?.enemies.length ?? enemies.length) {
+      enemies.length = size
       player = saved?.player ?? MAX_HP
       alive = 0
-      for (let id = 0; id < count; id++) {
+      for (let id = 0; id < size; id++) {
         const hp = saved?.enemies[id] ?? MAX_HP
 
         enemies[id] = hp

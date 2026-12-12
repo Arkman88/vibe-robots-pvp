@@ -11,7 +11,7 @@ type SquadOptions = Omit<EnemyOptions, 'id'> & {
 }
 
 export const createEnemySquad = ({ damage, wreck, duel, ...options }: SquadOptions) => {
-  const members = SPAWNS.map((_, id) => createEnemyArgus({ ...options, duel, id }))
+  const members = SPAWNS.slice(0, duel.enemyCount).map((_, id) => createEnemyArgus({ ...options, duel, id }))
   const boxes = members.map(({ hitbox }) => hitbox)
   const previous = members.map(({ hp }) => hp)
 

@@ -1,3 +1,4 @@
+import { DIFFICULTIES, type Difficulty } from '../ai/difficulty'
 import { HALF_EXTENT } from '../maps/ashfall/ashfallLayout'
 import { MAGAZINE, RELOAD_SECONDS, REFILL_SECONDS, ROCKETS, type ArgusAmmo } from '../robots/argus/weapons/createArgusAmmo'
 import { MAX_HP, type Health } from '../combat/createDuel'
@@ -14,6 +15,7 @@ export type Settings = {
   effectsVolume: number
 }
 export type SaveGame = {
+  difficulty?: Difficulty
   health: Health
   player: Pose
   enemies: Pose[]
@@ -28,7 +30,7 @@ const validPose = (pose: Pose) => pose && Number.isFinite(pose.yaw) &&
 
 const validHp = (hp: number) => Number.isInteger(hp) && hp >= 0 && hp <= MAX_HP
 
-export const createGameStorage = (count: number) => {
+export const createGameStorage = (capacity: number) => {
   const read = (key: string) => {
     try {
       return JSON.parse(localStorage.getItem(key) ?? 'null')
@@ -73,11 +75,12 @@ export const createGameStorage = (count: number) => {
       const game: SaveGame | null = read(SAVE_KEY)
 
       if (game?.health && game.ammo && validPose(game.player)) {
-        const { health, enemies, ammo: { rounds, rockets, gunTime, rocketTime }, yaw, pitch, distance } = game
+        const { health, enemies, difficulty, ammo: { rounds, rockets, gunTime, rocketTime }, yaw, pitch, distance } = game
 
-        if (validHp(health.player) && health.player > 0 && Array.isArray(health.enemies) &&
-            health.enemies.length === count && health.enemies.every(validHp) && health.enemies.some(hp => hp > 0) &&
-            Array.isArray(enemies) && enemies.length === count && enemies.every(validPose) &&
+        if ((difficulty === undefined || DIFFICULTIES.includes(difficulty)) &&
+            validHp(health.player) && health.player > 0 && Array.isArray(health.enemies) &&
+            health.enemies.length > 0 && health.enemies.length <= capacity && health.enemies.every(validHp) && health.enemies.some(hp => hp > 0) &&
+            Array.isArray(enemies) && enemies.length === health.enemies.length && enemies.every(validPose) &&
             Number.isInteger(rounds) && rounds >= 0 && rounds <= MAGAZINE &&
             Number.isInteger(rockets) && rockets >= 0 && rockets <= ROCKETS &&
             Number.isFinite(gunTime) && gunTime >= 0 && gunTime <= RELOAD_SECONDS &&

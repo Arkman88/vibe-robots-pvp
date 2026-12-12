@@ -1,0 +1,22 @@
+.battle-setup > * { flex-shrink: 0; }
+.battle-setup section, .battle-actions { width: min(100%, 410px); }
+.battle-setup h3 {
+  margin: 0 0 8px;
+  color: #bdccd0;
+  font-size: 13px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.battle-setup [role=group] + h3 { margin-top: 20px; }
+.battle-setup button { flex: 1; padding: 10px 3px; min-height: 44px; }
+.battle-setup p { margin: 12px 0 0; min-height: 3em; line-height: 1.5; color: #bdccd0; }
+.battle-setup small { color: #ffd48d; text-align: center; }
+.battle-actions { display: flex; gap: 8px; }
+.battle-actions .resume { flex: 2; }
+@media (max-height: 500px) {
+  .battle-setup { padding: 10px 16px; gap: 6px; }
+  .battle-setup h2 { margin: 0; font-size: 21px; }
+  .battle-setup h3 { margin-bottom: 4px; }
+  .battle-setup [role=group] + h3 { margin-top: 8px; }
+  .battle-setup p { margin-top: 6px; font-size: 13px; }
+}

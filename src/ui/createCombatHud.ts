@@ -37,6 +37,15 @@ export const createCombatHud = (
   let hadLabels = false
 
   return {
+    reset() {
+      for (const { bar, warning } of targets) {
+        bar.hidden = true
+        warning.style.opacity = '0'
+      }
+      for (const label of labels) {
+        label.hidden = true
+      }
+    },
     update(player: Vector3, enemies: readonly HudTarget[], moving: boolean, dashTime: number) {
       const { recoil, hit, incoming, numbers, showing } = feedback
       const heading = (Math.round(-camera.rotation.y * 180 / Math.PI) % 360 + 360) % 360

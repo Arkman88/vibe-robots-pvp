@@ -4,9 +4,10 @@ import './duelHud.css'
 type DuelHudProps = {
   health: Health
   restart: () => void
+  onMainMenu: () => void
 }
 
-export const DuelHud = ({ health: { player, enemies }, restart }: DuelHudProps) => {
+export const DuelHud = ({ health: { player, enemies }, restart, onMainMenu }: DuelHudProps) => {
   const alive = enemies.filter(hp => hp > 0).length
 
   return <>
@@ -22,6 +23,7 @@ export const DuelHud = ({ health: { player, enemies }, restart }: DuelHudProps) 
       <div className="duel-result">
         <h2 role="status">Поражение</h2>
         <button onClick={restart}>Начать заново</button>
+        <button onClick={onMainMenu}>В главное меню</button>
       </div>
     )}
   </>

@@ -1,16 +1,16 @@
 import { type Object3D, type Scene, Vector3 } from 'three'
 
+import { AI_PROFILES, DEFAULT_DIFFICULTY, type Difficulty } from './difficulty'
 import { createArgusAmmo } from '../robots/argus/weapons/createArgusAmmo'
 import { createArgusEffects } from '../robots/argus/weapons/createArgusEffects'
 import { type Duel } from '../combat/createDuel'
 import { createArgusBody } from '../robots/argus/createArgusBody'
 
 const BURST_SECONDS = .5
-const BURST_INTERVAL_SECONDS = 1.6
-const ROCKET_INTERVAL_SECONDS = 3
 const ENGAGE_METERS = 15
 
 export type EnemyFireOptions = {
+  difficulty?: Difficulty
   id: number
   scene: Scene
   district: Object3D
@@ -20,7 +20,8 @@ export type EnemyFireOptions = {
   audible: () => boolean
 }
 
-export const createEnemyFire = ({ id, scene, district, duel, play, effectsVolume, audible }: EnemyFireOptions, sensor: Object3D) => {
+export const createEnemyFire = ({ difficulty = DEFAULT_DIFFICULTY, id, scene, district, duel, play, effectsVolume, audible }: EnemyFireOptions, sensor: Object3D) => {
+  const { burstInterval, rocketInterval } = AI_PROFILES[difficulty]
   const ammo = createArgusAmmo()
   const { hitbox, center, sync } = createArgusBody()
   const aim = new Vector3()
@@ -56,10 +57,10 @@ export const createEnemyFire = ({ id, scene, district, duel, play, effectsVolume
         aim.copy(center)
         if (rocketDelay <= 1e-9 && state.rockets > 0) {
           effects.launch()
-          rocketDelay = ROCKET_INTERVAL_SECONDS
+          rocketDelay = rocketInterval
         } else if (burstDelay <= 1e-9 && effects.burst()) {
           remaining = BURST_SECONDS
-          burstDelay = BURST_INTERVAL_SECONDS
+          burstDelay = burstInterval
           return true
         }
       }
