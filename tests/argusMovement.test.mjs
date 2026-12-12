@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from 'three'
 
-import { createArgusMovement } from '../src/scene/createArgusMovement.ts'
+import { createArgusMovement } from '../src/robots/argus/createArgusMovement.ts'
 
 for (const fps of [30, 60, 144]) {
   test(`Argus walk covers the same diagonal distance at ${fps} fps`, () => {

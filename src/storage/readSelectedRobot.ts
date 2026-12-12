@@ -1,8 +1,6 @@
-import { type Robot } from './createDroneController'
+import { AVAILABLE_ROBOTS, type Robot } from '../robots/robotCatalog'
 
 export const ROBOT_KEY = 'vibe-robots-pvp.robot'
-
-export const AVAILABLE_ROBOTS: readonly Robot[] = ['Argus']
 
 export const readSelectedRobot = (): Robot => {
   try {

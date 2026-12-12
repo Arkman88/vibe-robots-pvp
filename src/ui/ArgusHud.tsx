@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-import { type ArgusAmmo, MAGAZINE, REFILL_SECONDS, RELOAD_SECONDS, ROCKETS } from '../scene/createArgusAmmo'
+import { type ArgusAmmo, MAGAZINE, REFILL_SECONDS, RELOAD_SECONDS, ROCKETS } from '../robots/argus/weapons/createArgusAmmo'
 import './argusHud.css'
 
 type MeterProps = {

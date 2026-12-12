@@ -1,6 +1,6 @@
 import { type PointerEvent, useEffect, useRef } from 'react'
 
-import { type TouchAction, type TouchInput } from '../scene/createTouchInput'
+import { type TouchAction, type TouchInput } from '../player/createTouchInput'
 import './touchControls.css'
 
 type TouchProps = {

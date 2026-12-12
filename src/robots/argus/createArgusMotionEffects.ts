@@ -4,7 +4,7 @@ import {
 } from 'three'
 
 import { type createArgusManeuver, SLIDE_PEAK_MPS } from './createArgusManeuver'
-import { createImpactParticles } from './createImpactParticles'
+import { createImpactParticles } from '../../effects/createImpactParticles'
 
 const TRAIL_SPACING = .35
 const SHAKE_SECONDS = .32

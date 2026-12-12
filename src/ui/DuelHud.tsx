@@ -1,4 +1,4 @@
-import { type Health, MAX_HP } from '../scene/createDuel'
+import { type Health, MAX_HP } from '../combat/createDuel'
 import './duelHud.css'
 
 type DuelHudProps = {

@@ -1,10 +1,15 @@
 import { type PerspectiveCamera, Vector3 } from 'three'
 
-import { MAX_HP } from '../scene/createDuel'
-import { type createEnemyArgus } from '../scene/createEnemyArgus'
-import { type createAshfallBounds } from '../scene/createAshfallBounds'
-import { type createCombatFeedback } from '../scene/createCombatFeedback'
+import { MAX_HP } from '../combat/createDuel'
+import { type createAshfallBounds } from '../maps/ashfall/createAshfallBounds'
+import { type createCombatFeedback } from '../combat/createCombatFeedback'
 import './combatHud.css'
+
+type HudTarget = {
+  id: number
+  hp: number
+  model: { position: Vector3 }
+}
 
 export const createCombatHud = (
   root: HTMLDivElement, camera: PerspectiveCamera, feedback: ReturnType<typeof createCombatFeedback>,
@@ -32,7 +37,7 @@ export const createCombatHud = (
   let hadLabels = false
 
   return {
-    update(player: Vector3, enemies: readonly ReturnType<typeof createEnemyArgus>[], moving: boolean, dashTime: number) {
+    update(player: Vector3, enemies: readonly HudTarget[], moving: boolean, dashTime: number) {
       const { recoil, hit, incoming, numbers, showing } = feedback
       const heading = (Math.round(-camera.rotation.y * 180 / Math.PI) % 360 + 360) % 360
       const tenths = Math.ceil(dashTime * 10)

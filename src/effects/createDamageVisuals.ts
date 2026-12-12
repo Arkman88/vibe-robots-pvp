@@ -1,6 +1,6 @@
 import { type Object3D, type Scene, Vector3 } from 'three'
 
-import { MAX_HP } from './createDuel'
+import { MAX_HP } from '../combat/createDuel'
 import { createImpactParticles } from './createImpactParticles'
 
 const UP = new Vector3(0, 1, 0)

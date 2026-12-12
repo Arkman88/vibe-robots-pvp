@@ -1,16 +1,16 @@
 import {
-  type AnimationClip, AnimationMixer, type Object3D, type PerspectiveCamera, type Scene,
+  type AnimationClip, type Object3D, type PerspectiveCamera, type Scene,
   LoopOnce, Mesh, MeshBasicMaterial, RingGeometry, Vector3
 } from 'three'
 
 import { type TouchAction, type TouchInput } from './createTouchInput'
-import { type createArgusEffects } from './createArgusEffects'
-import { createHitReaction } from './createHitReaction'
-import { createArgusRecoil } from './createArgusRecoil'
-import { createArgusManeuver } from './createArgusManeuver'
-import { createArgusMotionEffects } from './createArgusMotionEffects'
-import { createArgusMovement } from './createArgusMovement'
-import { createArgusAim } from './createArgusAim'
+import { type createArgusEffects } from '../robots/argus/weapons/createArgusEffects'
+import { createRobotAnimation } from '../robots/animation/createRobotAnimation'
+import { type Robot } from '../robots/robotCatalog'
+import { createArgusManeuver } from '../robots/argus/createArgusManeuver'
+import { createArgusMotionEffects } from '../robots/argus/createArgusMotionEffects'
+import { createArgusMovement } from '../robots/argus/createArgusMovement'
+import { createArgusAim } from '../robots/argus/createArgusAim'
 
 const TURN_RADIANS_PER_SECOND = 2.5 * Math.PI
 const DURATIONS = { Quick: 0.55, Heavy: 1.1, Pulse: 1.35, Dash: 0.35 }
@@ -18,8 +18,6 @@ type Move = keyof typeof DURATIONS
 const KEYS: Record<string, Move> = {
   KeyQ: 'Pulse', ShiftLeft: 'Dash', ShiftRight: 'Dash', Space: 'Dash'
 }
-
-export type Robot = 'Repair Drone' | 'Argus'
 
 type ControllerOptions = {
   touch?: TouchInput
@@ -37,7 +35,7 @@ type ControllerOptions = {
   onActionSound: (action: Move | 'Jump' | 'Landing' | null) => void
 }
 
-export const createDroneController = ({
+export const createPlayerController = ({
   touch, effects, scene, robot, drone, animations, camera, canvas, steps, onStep, onWalk, onContact, onActionSound
 }: ControllerOptions) => {
   const isArgus = robot === 'Argus'
@@ -45,24 +43,8 @@ export const createDroneController = ({
   const motion = isArgus ? createArgusMotionEffects(scene, drone) : undefined
   const movement = isArgus ? createArgusMovement() : undefined
   const argusAim = isArgus ? createArgusAim(drone) : undefined
-  const mixer = new AnimationMixer(drone)
-  const hitReaction = createHitReaction(mixer, animations)
-  const clips = new Map(animations.map(clip => [clip.name, mixer.clipAction(clip)]))
-  const requireClip = (name: string) => {
-    const action = clips.get(name)
-
-    if (action) {
-      return action
-    }
-    throw new Error(`Missing ${name} for ${robot}`)
-  }
-  const idle = requireClip('Idle')
-  const walk = requireClip('Walk')
-  const recoil = isArgus
-    ? mixer.clipAction(createArgusRecoil(requireClip('Attack').getClip(), idle.getClip())).setLoop(LoopOnce, 1)
-    : undefined
-  const metersPerCycle = isArgus ? 1.588 : .54
-  const walkSpeed = metersPerCycle / walk.getClip().duration
+  const animation = createRobotAnimation({ model: drone, animations, robot, fadeSeconds: .09, onWalk })
+  const { mixer, clips, idle, walk, recoil, metersPerCycle, walkSpeed, transition, reactToHit } = animation
   const keys = new Set<string>()
   const direction = new Vector3()
   const targetRotation = drone.quaternion.clone()
@@ -73,19 +55,9 @@ export const createDroneController = ({
   }))
   let sliding = false
   let stridePhase = 0
-  let current = idle
   let move: Move | undefined
   let time = 0
   let paused = false
-
-  const transition = (next: typeof idle) => {
-    if (current !== next) {
-      current.fadeOut(.09)
-      next.reset().fadeIn(.09).play()
-      current = next
-      onWalk(next === walk)
-    }
-  }
 
   const readMovement = () => {
     const x = (touch?.x ?? 0) + Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
@@ -193,7 +165,6 @@ export const createDroneController = ({
   }
   const menu = (event: Event) => event.preventDefault()
 
-  idle.play()
   ring.rotation.x = -Math.PI / 2
   ring.visible = false
   drone.add(ring)
@@ -207,11 +178,7 @@ export const createDroneController = ({
 
   return {
     action,
-    reactToHit() {
-      if (hitReaction && hitReaction.isRunning() === false) {
-        hitReaction.reset().play()
-      }
-    },
+    reactToHit,
     get dashTime() {
       return maneuver?.dashTime ?? 0
     },
@@ -374,8 +341,7 @@ export const createDroneController = ({
       ring.material.dispose()
       argusAim?.restore()
       maneuver?.restore()
-      mixer.stopAllAction()
-      mixer.uncacheRoot(drone)
+      animation.dispose()
     }
   }
 }

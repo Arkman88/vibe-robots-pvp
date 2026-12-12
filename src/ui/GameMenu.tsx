@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react'
 
-import { type Settings } from '../scene/createGameStorage'
+import { type Settings } from '../storage/createGameStorage'
 
 const SLIDERS = [
   { key: 'musicVolume', label: 'Музыка', min: 0, max: 1, step: .01 },

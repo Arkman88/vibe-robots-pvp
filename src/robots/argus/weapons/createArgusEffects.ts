@@ -1,10 +1,10 @@
 import { type Box3, Ray, type Intersection, type Object3D, type PerspectiveCamera, Raycaster, type Scene, Vector3 } from 'three'
 
-import { type Duel } from './createDuel'
+import { type Duel } from '../../../combat/createDuel'
 import { type ArgusAmmo, ROCKETS } from './createArgusAmmo'
 import { createArgusTracer } from './createArgusTracer'
 import { createArgusRocket } from './createArgusRocket'
-import { createImpactParticles } from './createImpactParticles'
+import { createImpactParticles } from '../../../effects/createImpactParticles'
 
 const HALF_VOLUME_METERS = 8
 const RELOAD_VOLUME = .5

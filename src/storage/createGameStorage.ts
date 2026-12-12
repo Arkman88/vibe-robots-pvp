@@ -1,5 +1,6 @@
-import { MAGAZINE, RELOAD_SECONDS, REFILL_SECONDS, ROCKETS, type ArgusAmmo } from './createArgusAmmo'
-import { MAX_HP, type Health } from './createDuel'
+import { HALF_EXTENT } from '../maps/ashfall/ashfallLayout'
+import { MAGAZINE, RELOAD_SECONDS, REFILL_SECONDS, ROCKETS, type ArgusAmmo } from '../robots/argus/weapons/createArgusAmmo'
+import { MAX_HP, type Health } from '../combat/createDuel'
 
 const SAVE_KEY = 'vibe-robots-pvp.ashfall.v1'
 const SETTINGS_KEY = 'vibe-robots-pvp.settings.v1'
@@ -23,7 +24,7 @@ export type SaveGame = {
 }
 
 const validPose = (pose: Pose) => pose && Number.isFinite(pose.yaw) &&
-  Number.isFinite(pose.x) && Math.abs(pose.x) <= 26 && Number.isFinite(pose.z) && Math.abs(pose.z) <= 26
+  Number.isFinite(pose.x) && Math.abs(pose.x) <= HALF_EXTENT && Number.isFinite(pose.z) && Math.abs(pose.z) <= HALF_EXTENT
 
 const validHp = (hp: number) => Number.isInteger(hp) && hp >= 0 && hp <= MAX_HP
 

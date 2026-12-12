@@ -1,8 +1,9 @@
 import { type Object3D, type Vector3 } from 'three'
 
-import { type createDamageVisuals } from './createDamageVisuals'
-import { createEnemyArgus, type EnemyOptions, SPAWNS } from './createEnemyArgus'
-import { type DRONE_ATTACKS } from './createDuel'
+import { type createDamageVisuals } from '../effects/createDamageVisuals'
+import { createEnemyArgus, type EnemyOptions } from './createEnemyArgus'
+import { SPAWNS } from '../maps/ashfall/ashfallLayout'
+import { type DRONE_ATTACKS } from '../combat/createDuel'
 
 type SquadOptions = Omit<EnemyOptions, 'id'> & {
   damage: ReturnType<typeof createDamageVisuals>

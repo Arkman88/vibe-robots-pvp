@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createTouchInput } from '../src/scene/createTouchInput.ts'
+import { createTouchInput } from '../src/player/createTouchInput.ts'
 
 test('stick, aim and fire track independent fingers and release in any order', () => {
   const input = createTouchInput()

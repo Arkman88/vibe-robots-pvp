@@ -1,27 +1,22 @@
 import {
-  type AnimationClip, AnimationMixer, Box3, LoopOnce, Mesh,
+  type AnimationClip, type Box3, Mesh,
   MeshStandardMaterial, type Object3D, SkinnedMesh, Vector3
 } from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
-import { createArgusManeuver } from './createArgusManeuver'
-import { type createAshfallBounds } from './createAshfallBounds'
-import { DRONE_ATTACKS } from './createDuel'
-import { createHitReaction } from './createHitReaction'
-import { createArgusRecoil } from './createArgusRecoil'
-import { BODY_SIZE, createEnemyFire, type EnemyFireOptions } from './createEnemyFire'
+import { createArgusManeuver } from '../robots/argus/createArgusManeuver'
+import { type createAshfallBounds } from '../maps/ashfall/createAshfallBounds'
+import { createEnemyRoute } from './createEnemyRoute'
+import { DRONE_ATTACKS } from '../combat/createDuel'
+import { createRobotAnimation } from '../robots/animation/createRobotAnimation'
+import { createArgusBody } from '../robots/argus/createArgusBody'
+import { GROUND_Y, SPAWNS } from '../maps/ashfall/ashfallLayout'
+import { createEnemyFire, type EnemyFireOptions } from './createEnemyFire'
 
 const REACTION_SECONDS = .12
-const WALK_METERS_PER_SECOND = 1.588
 const STRAFE_RANGE_METERS = 8
 const STRAFE_SECONDS = 1.5
 const NO_NEIGHBORS: readonly Box3[] = []
-
-export const SPAWNS = [
-  { x: -1.35, z: 12 },
-  { x: -19, z: 0 },
-  { x: 19, z: 0 }
-]
 
 export type EnemyOptions = EnemyFireOptions & {
   model: Object3D
@@ -33,30 +28,19 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
   const spawn = SPAWNS[id]
   const enemy = clone(model)
   const { position } = enemy
+  const route = createEnemyRoute(id, bounds)
   const maneuver = createArgusManeuver(enemy)
-  const mixer = new AnimationMixer(enemy)
-  const hitReaction = createHitReaction(mixer, animations)
-  const clips = new Map(animations.map(clip => [clip.name, mixer.clipAction(clip)]))
-  const idle = clips.get('Idle')
-  const walk = clips.get('Walk')
-  const attack = clips.get('Attack')
+  const animation = createRobotAnimation({ model: enemy, animations, robot: 'Argus', fadeSeconds: .1 })
+  const { mixer, idle, walk, recoil, walkSpeed, reactToHit } = animation
   const materials = new Set<MeshStandardMaterial>()
-  const recoil = attack && idle ? mixer.clipAction(createArgusRecoil(attack.getClip(), idle.getClip())) : undefined
   const sensor = enemy.getObjectByName('Sensor')
-  const hitbox = new Box3()
-  const center = new Vector3()
+  const { hitbox, center, sync } = createArgusBody()
   const offset = new Vector3()
   const step = new Vector3()
   const toward = new Vector3()
   let reaction = 0
   let strafeDirection = id % 2 === 0 ? -1 : 1
   let strafeRemaining = STRAFE_SECONDS
-  let current = idle
-  const syncBox = () => {
-    center.copy(position)
-    center.y += BODY_SIZE.y / 2
-    hitbox.setFromCenterAndSize(center, BODY_SIZE)
-  }
 
   if (sensor === undefined || spawn === undefined) {
     throw new Error(`Missing spawn or Sensor bone for Argus ${id}`)
@@ -64,7 +48,7 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
   const fire = createEnemyFire({ id, scene, district, duel, play, effectsVolume, audible }, sensor)
   const { effects } = fire
 
-  position.set(spawn.x, .012, spawn.z)
+  position.set(spawn.x, GROUND_Y, spawn.z)
   enemy.rotation.set(0, Math.atan2(-spawn.x, -spawn.z), 0)
   enemy.traverse(part => {
     if (part instanceof Mesh && part.material instanceof MeshStandardMaterial) {
@@ -84,26 +68,20 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
     }
   })
   scene.add(enemy)
-  syncBox()
-  idle?.play()
-  recoil?.setLoop(LoopOnce, 1)
+  sync(position)
 
   return {
     incomingRocket(seconds: number) {
-      if (seconds > REACTION_SECONDS && maneuver.dashTime === 0 && reaction === 0) {
+      if (seconds > REACTION_SECONDS && maneuver.active === false && reaction === 0) {
         reaction = REACTION_SECONDS
       }
     },
     restore(x: number, z: number, yaw: number) {
-      position.set(x, .012, z)
+      position.set(x, GROUND_Y, z)
       enemy.rotation.y = yaw
-      syncBox()
+      sync(position)
     },
-    reactToHit() {
-      if (hitReaction && hitReaction.isRunning() === false) {
-        hitReaction.reset().play()
-      }
-    },
+    reactToHit,
     id,
     hitbox,
     get hp() {
@@ -139,8 +117,9 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
     update(player: Vector3, delta: number, neighbors: readonly Box3[] = NO_NEIGHBORS) {
       const distance = offset.subVectors(player, position).setY(0).length()
       const visible = bounds.clearPath(position, player)
-      const travel = WALK_METERS_PER_SECOND * delta
-      const strafing = visible && distance > 0 && distance <= STRAFE_RANGE_METERS + 1e-9
+      const travel = walkSpeed * delta
+      const destination = route(position, player, duel.enemyHp(id), visible, delta)
+      const strafing = destination === player && visible && distance > 0 && distance <= STRAFE_RANGE_METERS + 1e-9
 
       let motionDelta = delta
 
@@ -153,14 +132,18 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
             const side = left > 0 ? -1 : 1
 
             toward.set(offset.z, 0, -offset.x).multiplyScalar(side / distance)
-            maneuver.slide(toward, 0)
+            if (maneuver.dashTime > 0) {
+              maneuver.jump()
+            } else {
+              maneuver.slide(toward, 0)
+            }
             motionDelta = Math.max(0, -reaction)
           }
           reaction = 0
         }
       }
-      if (visible === false && position.lengthSq() > 4) {
-        offset.copy(position).negate().setY(0)
+      if (visible === false && destination !== position) {
+        offset.subVectors(destination, position).setY(0)
       }
       enemy.rotation.y = Math.atan2(offset.x, offset.z)
       const sliding = maneuver.sliding
@@ -175,7 +158,7 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
 
         step.set(offset.x * inward + offset.z * lateral, 0, offset.z * inward - offset.x * lateral)
       } else {
-        step.copy(offset).normalize().multiplyScalar(travel)
+        step.subVectors(destination, position).setY(0).clampLength(0, travel)
       }
       maneuver.advance(motionDelta, step)
       if (step.lengthSq() > 0) {
@@ -203,17 +186,13 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
         } else {
           strafeRemaining = STRAFE_SECONDS
         }
-        syncBox()
+        sync(position)
       }
-      const next = sliding === false && step.lengthSq() > 0 ? walk : idle
+      const next = maneuver.active === false && sliding === false && step.lengthSq() > 0 ? walk : idle
 
-      if (next && next !== current) {
-        current?.fadeOut(.1)
-        next.reset().fadeIn(.1).play()
-        current = next
-      }
+      animation.transition(next)
       mixer.update(delta)
-      if (maneuver.sliding) {
+      if (maneuver.active) {
         maneuver.pose()
       }
       if (fire.update(player, distance, visible, delta)) {
@@ -221,8 +200,7 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
       }
     },
     dispose() {
-      mixer.stopAllAction()
-      mixer.uncacheRoot(enemy)
+      animation.dispose()
       enemy.removeFromParent()
       enemy.traverse(part => {
         if (part instanceof SkinnedMesh) {

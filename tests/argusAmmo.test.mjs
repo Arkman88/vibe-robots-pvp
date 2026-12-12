@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createArgusAmmo } from '../src/scene/createArgusAmmo.ts'
+import { createArgusAmmo } from '../src/robots/argus/weapons/createArgusAmmo.ts'
 
 test('empty magazine stays empty until a manual reload', () => {
   const ammo = createArgusAmmo()

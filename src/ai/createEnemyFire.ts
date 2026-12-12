@@ -1,10 +1,10 @@
-import { Box3, type Object3D, type Scene, Vector3 } from 'three'
+import { type Object3D, type Scene, Vector3 } from 'three'
 
-import { createArgusAmmo } from './createArgusAmmo'
-import { createArgusEffects } from './createArgusEffects'
-import { type Duel } from './createDuel'
+import { createArgusAmmo } from '../robots/argus/weapons/createArgusAmmo'
+import { createArgusEffects } from '../robots/argus/weapons/createArgusEffects'
+import { type Duel } from '../combat/createDuel'
+import { createArgusBody } from '../robots/argus/createArgusBody'
 
-export const BODY_SIZE = new Vector3(1.85, 3.2, 1.5)
 const BURST_SECONDS = .5
 const BURST_INTERVAL_SECONDS = 1.6
 const ROCKET_INTERVAL_SECONDS = 3
@@ -22,8 +22,7 @@ export type EnemyFireOptions = {
 
 export const createEnemyFire = ({ id, scene, district, duel, play, effectsVolume, audible }: EnemyFireOptions, sensor: Object3D) => {
   const ammo = createArgusAmmo()
-  const hitbox = new Box3()
-  const center = new Vector3()
+  const { hitbox, center, sync } = createArgusBody()
   const aim = new Vector3()
   const effects = createArgusEffects({
     scene, district, duel, play, effectsVolume, audible, sensor, ammo, targets: [{ id, hitbox }], aim,
@@ -39,9 +38,7 @@ export const createEnemyFire = ({ id, scene, district, duel, play, effectsVolume
       const engaged = visible && distance <= ENGAGE_METERS
       let state: ReturnType<typeof ammo.getSnapshot>
 
-      center.copy(player)
-      center.y += BODY_SIZE.y / 2
-      hitbox.setFromCenterAndSize(center, BODY_SIZE)
+      sync(player)
       burstDelay -= delta
       rocketDelay -= delta
       remaining -= delta

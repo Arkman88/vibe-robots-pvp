@@ -4,27 +4,30 @@ import { registerHooks } from 'node:module'
 import test from 'node:test'
 
 import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
-import { createArgusAmmo } from '../src/scene/createArgusAmmo.ts'
-import { createAshfallBounds } from '../src/scene/createAshfallBounds.ts'
-import { createDuel } from '../src/scene/createDuel.ts'
+import { createArgusAmmo } from '../src/robots/argus/weapons/createArgusAmmo.ts'
+import { createDuel } from '../src/combat/createDuel.ts'
 
 const hooks = registerHooks({
   resolve(specifier, context, next) {
-    const sibling = /^\.\/create\w+$/.test(specifier) && context.parentURL?.endsWith('.ts')
+    const localModule = /^\.{1,2}\/([.\w]+\/)*\w+$/.test(specifier) && context.parentURL?.endsWith('.ts')
 
-    return next(sibling ? specifier + '.ts' : specifier, context)
+    return next(localModule ? specifier + '.ts' : specifier, context)
   }
 })
-const { createGameStorage } = await import('../src/scene/createGameStorage.ts')
-const { createCombatFeedback } = await import('../src/scene/createCombatFeedback.ts')
-const { createDroneController } = await import('../src/scene/createDroneController.ts')
-const { createDamageVisuals } = await import('../src/scene/createDamageVisuals.ts')
-const { readSelectedRobot, ROBOT_KEY } = await import('../src/scene/readSelectedRobot.ts')
-const { createEnemySquad } = await import('../src/scene/createEnemySquad.ts')
-const { createEnemyArgus } = await import('../src/scene/createEnemyArgus.ts')
-const { createArgusEffects } = await import('../src/scene/createArgusEffects.ts')
+const { createRobotAnimation } = await import('../src/robots/animation/createRobotAnimation.ts')
+const { createAshfallBounds } = await import('../src/maps/ashfall/createAshfallBounds.ts')
+const { createGameStorage } = await import('../src/storage/createGameStorage.ts')
+const { createCombatFeedback } = await import('../src/combat/createCombatFeedback.ts')
+const { createPlayerController } = await import('../src/player/createPlayerController.ts')
+const { createDamageVisuals } = await import('../src/effects/createDamageVisuals.ts')
+const { readSelectedRobot, ROBOT_KEY } = await import('../src/storage/readSelectedRobot.ts')
+const { createEnemyRoute } = await import('../src/ai/createEnemyRoute.ts')
+const { createEnemySquad } = await import('../src/ai/createEnemySquad.ts')
+const { createEnemyArgus } = await import('../src/ai/createEnemyArgus.ts')
+const { createArgusEffects } = await import('../src/robots/argus/weapons/createArgusEffects.ts')
 const load = name => {
   const file = readFileSync(new URL('../public/assets/' + name + '.glb', import.meta.url))
 
@@ -273,7 +276,7 @@ test('Argus can start, change and stop movement during a sustained burst', async
   globalThis.window = new EventTarget()
   globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: canvas })
   canvas.focus = () => {}
-  const controller = createDroneController({
+  const controller = createPlayerController({
     scene: new Scene(), robot: 'Argus', drone: scene, animations, effects, camera, canvas,
     steps: { paused: true }, onStep: rate => footfalls.push(rate), onWalk: moving => walking.push(moving)
   })
@@ -373,7 +376,7 @@ test('Shift slides sideways in a crouch without footsteps and respects cooldown'
   globalThis.window = new EventTarget()
   globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: canvas })
   globalThis.HTMLButtonElement = class {}
-  const controller = createDroneController({
+  const controller = createPlayerController({
     scene: world, onActionSound: action => sounds.push(action), robot: 'Argus', drone: scene, animations, camera, canvas,
     onWalk: moving => assert.equal(moving, false),
     onStep: () => assert.fail('footstep during slide')
@@ -443,7 +446,7 @@ for (const fps of [30, 60, 144]) {
     globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: canvas })
     globalThis.HTMLButtonElement = class {}
     scene.position.y = ground
-    const controller = createDroneController({
+    const controller = createPlayerController({
       scene: world, onActionSound: action => sounds.push(action), robot: 'Argus', drone: scene, animations, camera, canvas,
       onWalk: moving => assert.equal(moving, false),
       onStep: () => assert.fail('footstep during jump')
@@ -913,7 +916,7 @@ test('enemy effects volume scales distance attenuation without compounding', t =
 
 test('touch Argus moves and aims during fire without pointer lock and dashes at full distance', async t => {
   const { scene, animations } = await load('nvidra-argus/argus')
-  const { createTouchInput } = await import('../src/scene/createTouchInput.ts')
+  const { createTouchInput } = await import('../src/player/createTouchInput.ts')
   const touch = createTouchInput()
   const target = new Vector3(0, 2, -10)
   const camera = new PerspectiveCamera()
@@ -934,7 +937,7 @@ test('touch Argus moves and aims during fire without pointer lock and dashes at 
 
   globalThis.window = new EventTarget()
   globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: null })
-  const controller = createDroneController({
+  const controller = createPlayerController({
     scene: new Scene(), robot: 'Argus', drone: scene, animations, effects, camera, touch,
     canvas: new EventTarget(), steps: { paused: true }, onStep() {}, onWalk() {}, onActionSound: name => sounds.push(name)
   })
@@ -977,4 +980,87 @@ test('touch Argus moves and aims during fire without pointer lock and dashes at 
   controller.action('fire', true)
   controller.update(.01, true)
   assert.equal(effects.firing, false)
+})
+
+for (const fps of [30, 120]) {
+  test(`enemy jumps during dash recovery and lands with its hitbox at ${fps} fps`, t => {
+    const { enemy, advance } = launchAtEnemy(t, fps, -9, 3)
+    const { position } = enemy.model
+    const ground = enemy.hitbox.min.y
+
+    advance(fps * .7)
+    enemy.incomingRocket(.6)
+    advance(fps * .7)
+    assert.ok(position.y > ground + 1.4)
+    assert.ok(Math.abs(enemy.hitbox.min.y - position.y) < 1e-6)
+    advance(fps)
+    assert.ok(Math.abs(enemy.hitbox.min.y - ground) < 1e-6)
+  })
+}
+
+test('enemy rounds a building and reaches the player street', t => {
+  const { enemy, player, duel, run } = setup(t)
+
+  t.after(() => enemy.dispose())
+  enemy.restore(-19, 0, 0)
+  player.position.set(0, 0, 19)
+  duel.start()
+  run(19)
+  assert.ok(enemy.model.position.z > 10)
+  assert.ok(duel.playerHp < 1000)
+})
+
+test('wing robots approach from opposite sides of an open street', () => {
+  const bounds = createAshfallBounds()
+  const origin = new Vector3(0, 0, 12)
+  const player = new Vector3()
+  const left = createEnemyRoute(1, bounds)
+  const right = createEnemyRoute(2, bounds)
+
+  assert.ok(left(origin, player, 1000, true, 0).x * right(origin, player, 1000, true, 0).x < 0)
+})
+
+test('wounded enemy breaks sight, waits behind cover and returns', t => {
+  const { enemy, player, duel, run } = setup(t)
+  const { position } = enemy.model
+  const bounds = createAshfallBounds()
+
+  t.after(() => enemy.dispose())
+  enemy.restore(-6, 3, 0)
+  player.position.set(0, 0, 16)
+  duel.start()
+  for (let hit = 0; hit < 32; hit++) {
+    duel.hitEnemy('Rocket', 0)
+  }
+  assert.ok(bounds.clearPath(position, player.position))
+  for (let tick = 0; tick < 60 && bounds.clearPath(position, player.position); tick++) {
+    run(.1)
+  }
+  const hidden = position.clone()
+
+  assert.equal(bounds.clearPath(position, player.position), false)
+  run(1)
+  assert.ok(position.distanceTo(hidden) < .01)
+  run(4)
+  assert.ok(bounds.clearPath(position, player.position))
+})
+
+test('robots sharing GLB clips keep independent animation and disposal state', t => {
+  const changes = []
+  const options = { robot: 'Argus', animations: argus.animations, fadeSeconds: .1 }
+  const player = createRobotAnimation({ ...options, model: clone(argus.scene), onWalk: walking => changes.push(walking) })
+  const bot = createRobotAnimation({ ...options, model: clone(argus.scene) })
+
+  t.after(() => player.dispose())
+  player.transition(player.walk)
+  player.mixer.update(.25)
+  player.transition(player.walk)
+  assert.deepEqual(changes, [true])
+  assert.equal(bot.walk.isRunning(), false)
+  assert.ok(bot.idle.isRunning())
+  bot.dispose()
+  player.mixer.update(.25)
+  assert.equal(player.walk.time, .5)
+  player.transition(player.idle)
+  assert.deepEqual(changes, [true, false])
 })

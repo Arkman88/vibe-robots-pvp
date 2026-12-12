@@ -7,35 +7,34 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 import { TouchControls } from '../ui/TouchControls'
-import { createTouchInput, type TouchAction } from './createTouchInput'
+import { createTouchInput, type TouchAction } from '../player/createTouchInput'
 import { GameMenu } from '../ui/GameMenu'
-import { createGameStorage, type SaveGame, type Settings } from './createGameStorage'
+import { createGameStorage, type SaveGame, type Settings } from '../storage/createGameStorage'
 import { createCombatHud } from '../ui/createCombatHud'
-import { createCombatFeedback } from './createCombatFeedback'
-import { createDamageVisuals } from './createDamageVisuals'
-import { AVAILABLE_ROBOTS, readSelectedRobot, ROBOT_KEY } from './readSelectedRobot'
-import { createDuel, type Health, MAX_HP } from './createDuel'
-import { SPAWNS } from './createEnemyArgus'
-import { createEnemySquad } from './createEnemySquad'
+import { createCombatFeedback } from '../combat/createCombatFeedback'
+import { createDamageVisuals } from '../effects/createDamageVisuals'
+import { ROBOTS, AVAILABLE_ROBOTS, type Robot } from '../robots/robotCatalog'
+import { readSelectedRobot, ROBOT_KEY } from '../storage/readSelectedRobot'
+import { createDuel, type Health, MAX_HP } from '../combat/createDuel'
+import { GROUND_Y, SPAWNS } from '../maps/ashfall/ashfallLayout'
+import { createEnemySquad } from '../ai/createEnemySquad'
 import { DuelHud } from '../ui/DuelHud'
 import { FullscreenButton } from '../ui/FullscreenButton'
 import { ArgusHud } from '../ui/ArgusHud'
-import { createArgusAmmo } from './createArgusAmmo'
-import { createDroneController, type Robot } from './createDroneController'
-import { createArgusEffects } from './createArgusEffects'
-import { createTurnSound } from './createTurnSound'
-import { createAshfallBounds } from './createAshfallBounds'
+import { createArgusAmmo } from '../robots/argus/weapons/createArgusAmmo'
+import { createPlayerController } from '../player/createPlayerController'
+import { createArgusEffects } from '../robots/argus/weapons/createArgusEffects'
+import { createTurnSound } from '../audio/createTurnSound'
+import { createAshfallBounds } from '../maps/ashfall/createAshfallBounds'
 
 const [musicUrl] = Object.values(import.meta.glob<string>('../audio/ashfall.{wav,mp3,ogg}', {
   eager: true, query: '?url', import: 'default'
 }))
 const storage = createGameStorage(SPAWNS.length)
-const GROUND_Y = .012
 const CAMERA_PIVOT_HEIGHT = 1.85
 const SHOULDER_OFFSET = 1.35
 const CAMERA_LIFT = 2.25
 
-const ROBOTS: Robot[] = ['Repair Drone', 'Argus']
 const CONTROLS: Record<Robot, string> = {
   'Repair Drone': 'WASD · ЛКМ — удар · ПКМ — вихрь · Q — импульс · Shift / пробел — рывок · Колесо — масштаб',
   Argus: 'WASD · Shift — рывок · Space — прыжок · ЛКМ — пулемёт · ПКМ — ракета · R — перезарядка · Колесо — масштаб'
@@ -297,7 +296,7 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
               damage: duel.hitEnemy, onShot: feedback.shot, play: playSound, effectsVolume, audible
             }) : undefined
 
-            return createDroneController({
+            return createPlayerController({
               scene, touch, effects: effects.current,
               robot: name, drone, animations: models[name].animations, camera, canvas: current, steps,
               onContact: action => squad.strike(drone, action),

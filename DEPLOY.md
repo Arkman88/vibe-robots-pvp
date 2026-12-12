@@ -31,6 +31,13 @@ cd /var/www/ashfall
 release=$(mktemp -d release.XXXXXXXX)
 tar -xzf - --no-same-owner -C "$release"
 test -s "$release/index.html"
+for model in "$release"/assets/*/*.glb; do
+    gzip -6c "$model" > "$model.gz"
+done
+if [[ -L current ]]; then
+    ln -s "$(readlink current)" "$release.previous"
+    mv -Tf "$release.previous" previous
+fi
 chmod 755 "$release"
 ln -s "$release" "$release.next"
 mv -Tf "$release.next" current
@@ -74,7 +81,19 @@ sudoedit /etc/caddy/Caddyfile
 desert-walker.ru {
     root * /var/www/ashfall/current
     encode gzip
-    file_server
+    @oldModule {
+        path /assets/*.js /assets/*.css
+        not file
+    }
+    handle @oldModule {
+        root * /var/www/ashfall/previous
+        file_server
+    }
+    header / Cache-Control "no-cache"
+    header /index.html Cache-Control "no-cache"
+    file_server {
+        precompressed gzip
+    }
 }
 ```
 
@@ -87,4 +106,4 @@ sudo systemctl reload caddy
 curl -I https://desert-walker.ru/
 ```
 
-При следующих публикациях Caddy перезапускать не нужно. Ссылка current переключается после распаковки. Старые каталоги release.* остаются для отката и занимают около 20 МБ каждый. Периодически проверяй место командой `du -sh /var/www/ashfall` и сохраняй текущий и предыдущий релизы.
+При следующих публикациях Caddy перезапускать не нужно. После распаковки скрипт готовит gzip-копии GLB и переключает current. Для вкладок, открытых перед обновлением, отсутствующие JS и CSS берутся из previous. Старые каталоги release.* остаются для отката и занимают около 35 МБ каждый. Периодически проверяй место командой `du -sh /var/www/ashfall` и сохраняй текущий и предыдущий релизы.

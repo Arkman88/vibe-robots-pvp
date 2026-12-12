@@ -1,8 +1,11 @@
 import { Box3, MathUtils, Ray, Vector3 } from 'three'
 
+import { HALF_EXTENT } from './ashfallLayout'
+import { createAshfallRoutes } from './createAshfallRoutes'
+
 const AIM_RANGE = 60
 const RADIUS = 2.25
-const LIMIT = 26 - RADIUS
+const LIMIT = HALF_EXTENT - RADIUS
 
 export const createAshfallBounds = () => {
   const blocks: Box3[] = []
@@ -30,6 +33,7 @@ export const createAshfallBounds = () => {
   }
 
   return {
+    routes: createAshfallRoutes(blocks, RADIUS, LIMIT),
     constrain(position: Vector3, displacement: Vector3) {
       previous.subVectors(position, displacement)
       position.clampScalar(-LIMIT, LIMIT)
