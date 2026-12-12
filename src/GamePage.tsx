@@ -1,5 +1,7 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useState } from 'react'
 
+import { RotationPrompt } from './ui/RotationPrompt'
+import { watchGameOrientation } from './ui/watchGameOrientation'
 import argus from '../art/renders/Nvidra-Argus.png'
 import ashfall from '../art/renders/Ashfall.png'
 import './gamePage.css'
@@ -21,6 +23,29 @@ const CONTROLS = [
   ['Пауза', 'Esc', 'Кнопка Ⅱ']
 ]
 
+type SessionProps = { onLeave: () => void }
+
+const GameSession = ({ onLeave }: SessionProps) => {
+  const [touchMode] = useState(() => matchMedia('(pointer: coarse)').matches)
+  const [portrait] = useState(() => matchMedia('(orientation: portrait)'))
+  const [blocked, setBlocked] = useState(touchMode && portrait.matches)
+
+  useLayoutEffect(() => {
+    if (touchMode) {
+      return watchGameOrientation(portrait, setBlocked)
+    }
+  }, [portrait, touchMode])
+
+  return <>
+    <div className="game-window" inert={blocked}>
+      <Suspense fallback={<div className="load-status" role="status">Загрузка игры…</div>}>
+        <Game onLeave={onLeave} touchMode={touchMode} blocked={blocked} />
+      </Suspense>
+    </div>
+    {blocked && <RotationPrompt onLeave={onLeave} />}
+  </>
+}
+
 export const GamePage = () => {
   const [playing, setPlaying] = useState(false)
   const play = () => {
@@ -39,11 +64,7 @@ export const GamePage = () => {
   }
 
   if (playing) {
-    return <div className="game-window">
-      <Suspense fallback={<div className="load-status" role="status">Загрузка игры…</div>}>
-        <Game onLeave={leave} />
-      </Suspense>
-    </div>
+    return <GameSession onLeave={leave} />
   }
 
   return <main className="game-page">

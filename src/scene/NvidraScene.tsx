@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   MathUtils, DirectionalLight, Fog, HemisphereLight, Vector3,
   PerspectiveCamera, Scene,
@@ -42,14 +42,14 @@ const CONTROLS: Record<Robot, string> = {
   Argus: 'WASD · Shift — рывок · Space — прыжок · ЛКМ — пулемёт · ПКМ — ракета · R — перезарядка · Колесо — масштаб'
 }
 
-type SceneProps = { onLeave: () => void }
+type SceneProps = { onLeave: () => void, touchMode: boolean, blocked: boolean }
 
-export const NvidraScene = ({ onLeave }: SceneProps) => {
+export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
   const [health, setHealth] = useState<Health>(() => ({ player: MAX_HP, enemies: SPAWNS.map(() => MAX_HP) }))
   const defeated = health.player === 0
   const restart = useRef<((battle: Battle, saved?: SaveGame) => void) | null>(null)
   const checkpoint = useRef<(() => void) | null>(null)
-  const [touch] = useState(() => matchMedia('(pointer: coarse)').matches ? createTouchInput() : undefined)
+  const [touch] = useState(() => touchMode ? createTouchInput() : undefined)
   const touchAction = useRef<((action: TouchAction, pressed: boolean) => void) | null>(null)
   const [saved] = useState(storage.load)
   const [battle, setBattle] = useState<Battle>(() => ({
@@ -147,6 +147,13 @@ export const NvidraScene = ({ onLeave }: SceneProps) => {
       }
     }
   }
+
+  useLayoutEffect(() => {
+    if (blocked) {
+      pause()
+      touch?.reset()
+    }
+  }, [blocked, touch])
 
   const resume = () => {
     const { current } = actionSound

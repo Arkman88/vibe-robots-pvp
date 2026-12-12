@@ -83,3 +83,21 @@ header [role=group] button[aria-pressed=true] { background: #baff50; color: #101
 .setting-slider { display: grid; width: min(94%, 360px); gap: 8px; text-align: center; }
 .setting-slider input { accent-color: #baff50; margin: 0; }
 .storage-error { position: absolute; z-index: 3; top: 4px; align-self: center; color: #ffca62; }
+
+.game-window[inert] { visibility: hidden; }
+.rotation-prompt {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  padding: 24px;
+  overflow: auto;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 40%, #24353e, #091117 75%);
+}
+.rotation-prompt svg { color: #baff50; }
+.rotation-prompt h2 { margin: 20px 0 8px; font-size: clamp(20px, 6vw, 30px); }
+.rotation-prompt p { margin: 0 0 28px; color: #bdccd0; line-height: 1.5; }
+.rotation-prompt button { min-height: 44px; padding-inline: 28px; }
