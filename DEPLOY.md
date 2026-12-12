@@ -1,6 +1,8 @@
 # Публикация Ashfall
 
-Игра запускается в корне отдельного домена или поддомена. Ниже команды для Ubuntu/Debian с Nginx и OpenSSH. Node.js на сервере не нужен. GitHub Actions собирает игру и отправляет только содержимое `dist`. Для сервера с другим веб-сервером используй тот же каталог сайта и сохрани существующую конфигурацию HTTPS.
+Игра опубликована на [desert-walker.ru](https://desert-walker.ru/). На Ubuntu работает Caddy с автоматическим HTTPS. HTTP перенаправляется на HTTPS. Node.js на сервере не нужен. GitHub Actions собирает игру и отправляет только содержимое `dist`.
+
+Сервер и GitHub уже настроены. Для обновления игры достаточно push в main. Для повторной публикации запусти [Ashfall → Run workflow](https://github.com/Arkman88/vibe-robots-pvp/actions/workflows/game.yml). Инструкция ниже предназначена для развёртывания на новом сервере. Не перезаписывай действующие ключи.
 
 ## 1. На Mac
 
@@ -56,51 +58,33 @@ sudo cat /etc/ssh/ssh_host_ed25519_key.pub
 
 Запусти [Ashfall → Run workflow](https://github.com/Arkman88/vibe-robots-pvp/actions/workflows/game.yml) для main. Дождись успешных verify и deploy. В дальнейшем каждый push в main запускает проверки и публикацию. Pull request запускает только проверки.
 
-## 4. Nginx после первой публикации
+## 4. Caddy на новом сервере
 
-Проверь наличие файлов и найди конфигурацию нужного домена.
-
-```sh
-ls -l /var/www/ashfall/current/index.html
-sudo nginx -T 2>&1 | grep -E 'configuration file|server_name|root '
-```
-
-Если домен уже обслуживается Nginx, открой его файл через `sudoedit /etc/nginx/sites-available/ИМЯ_САЙТА`. В блоке server, который отдаёт сайт, задай следующие директивы. Сохрани SSL и редиректы. Не дублируй существующий location /. Если там работает другое приложение, используй отдельный поддомен.
-
-```nginx
-root /var/www/ashfall/current;
-index index.html;
-location / {
-    try_files $uri $uri/ =404;
-}
-```
-
-Если настроен только DNS и веб-сервера ещё нет, вместо редактирования готового сайта выполни следующие команды, заменив game.example.com на свой домен. Для получения сертификата домен должен указывать на сервер, а порты 80 и 443 должны быть доступны.
+Домен должен указывать на сервер. Для выпуска сертификата и доступа к игре нужны открытые порты 80 и 443. На сервере без другого веб-сервера выполни следующие команды.
 
 ```sh
-DOMAIN=game.example.com
 sudo apt-get update
-sudo apt-get install -y nginx certbot python3-certbot-nginx
-sudo tee /etc/nginx/sites-available/ashfall >/dev/null <<NGINX
-server {
-    listen 80;
-    listen [::]:80;
-    server_name $DOMAIN;
-    root /var/www/ashfall/current;
-    index index.html;
-    location / { try_files \$uri \$uri/ =404; }
-}
-NGINX
-sudo ln -s /etc/nginx/sites-available/ashfall /etc/nginx/sites-enabled/ashfall
-sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d "$DOMAIN"
+sudo apt-get install -y caddy
+sudoedit /etc/caddy/Caddyfile
 ```
 
-После правок существующего сайта примени конфигурацию и проверь ответ, подставив свой домен.
+Замени стандартный сайт в файле конфигурации следующим блоком.
+
+```caddyfile
+desert-walker.ru {
+    root * /var/www/ashfall/current
+    encode gzip
+    file_server
+}
+```
+
+Примени конфигурацию и проверь результат.
 
 ```sh
-sudo nginx -t && sudo systemctl reload nginx
-curl -I https://game.example.com/
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl enable --now caddy
+sudo systemctl reload caddy
+curl -I https://desert-walker.ru/
 ```
 
-При следующих публикациях Nginx перезапускать не нужно. Ссылка current переключается после распаковки. Старые каталоги release.* остаются для отката и занимают около 20 МБ каждый. Периодически проверяй место командой `du -sh /var/www/ashfall` и сохраняй текущий и предыдущий релизы.
+При следующих публикациях Caddy перезапускать не нужно. Ссылка current переключается после распаковки. Старые каталоги release.* остаются для отката и занимают около 20 МБ каждый. Периодически проверяй место командой `du -sh /var/www/ashfall` и сохраняй текущий и предыдущий релизы.

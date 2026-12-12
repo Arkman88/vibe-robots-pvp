@@ -4,12 +4,14 @@ import {
 } from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
+import { createArgusManeuver } from './createArgusManeuver'
 import { type createAshfallBounds } from './createAshfallBounds'
 import { DRONE_ATTACKS } from './createDuel'
 import { createHitReaction } from './createHitReaction'
 import { createArgusRecoil } from './createArgusRecoil'
 import { BODY_SIZE, createEnemyFire, type EnemyFireOptions } from './createEnemyFire'
 
+const REACTION_SECONDS = .12
 const WALK_METERS_PER_SECOND = 1.588
 const STRAFE_RANGE_METERS = 8
 const STRAFE_SECONDS = 1.5
@@ -27,10 +29,11 @@ export type EnemyOptions = EnemyFireOptions & {
   bounds: ReturnType<typeof createAshfallBounds>
 }
 
-export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, district, play, audible }: EnemyOptions) => {
+export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, district, play, effectsVolume, audible }: EnemyOptions) => {
   const spawn = SPAWNS[id]
   const enemy = clone(model)
   const { position } = enemy
+  const maneuver = createArgusManeuver(enemy)
   const mixer = new AnimationMixer(enemy)
   const hitReaction = createHitReaction(mixer, animations)
   const clips = new Map(animations.map(clip => [clip.name, mixer.clipAction(clip)]))
@@ -45,6 +48,7 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
   const offset = new Vector3()
   const step = new Vector3()
   const toward = new Vector3()
+  let reaction = 0
   let strafeDirection = id % 2 === 0 ? -1 : 1
   let strafeRemaining = STRAFE_SECONDS
   let current = idle
@@ -57,7 +61,7 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
   if (sensor === undefined || spawn === undefined) {
     throw new Error(`Missing spawn or Sensor bone for Argus ${id}`)
   }
-  const fire = createEnemyFire({ id, scene, district, duel, play, audible }, sensor)
+  const fire = createEnemyFire({ id, scene, district, duel, play, effectsVolume, audible }, sensor)
   const { effects } = fire
 
   position.set(spawn.x, .012, spawn.z)
@@ -85,6 +89,11 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
   recoil?.setLoop(LoopOnce, 1)
 
   return {
+    incomingRocket(seconds: number) {
+      if (seconds > REACTION_SECONDS && maneuver.dashTime === 0 && reaction === 0) {
+        reaction = REACTION_SECONDS
+      }
+    },
     restore(x: number, z: number, yaw: number) {
       position.set(x, .012, z)
       enemy.rotation.y = yaw
@@ -133,11 +142,32 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
       const travel = WALK_METERS_PER_SECOND * delta
       const strafing = visible && distance > 0 && distance <= STRAFE_RANGE_METERS + 1e-9
 
+      let motionDelta = delta
+
+      maneuver.restore()
+      if (reaction > 0) {
+        reaction -= delta
+        if (reaction <= 1e-9) {
+          if (visible && distance > 0) {
+            const left = position.x * offset.z - position.z * offset.x
+            const side = left > 0 ? -1 : 1
+
+            toward.set(offset.z, 0, -offset.x).multiplyScalar(side / distance)
+            maneuver.slide(toward, 0)
+            motionDelta = Math.max(0, -reaction)
+          }
+          reaction = 0
+        }
+      }
       if (visible === false && position.lengthSq() > 4) {
         offset.copy(position).negate().setY(0)
       }
       enemy.rotation.y = Math.atan2(offset.x, offset.z)
-      if (strafing) {
+      const sliding = maneuver.sliding
+
+      if (sliding) {
+        step.set(0, 0, 0)
+      } else if (strafing) {
         // Follow an arc so repeated sideways steps do not drift out of range.
         const angle = strafeDirection * travel / distance
         const inward = 1 - Math.cos(angle)
@@ -147,6 +177,7 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
       } else {
         step.copy(offset).normalize().multiplyScalar(travel)
       }
+      maneuver.advance(motionDelta, step)
       if (step.lengthSq() > 0) {
         position.add(step)
         for (const other of neighbors) {
@@ -163,7 +194,7 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
         const intendedDistance = step.lengthSq()
 
         bounds.constrain(position, step)
-        if (strafing) {
+        if (strafing && sliding === false) {
           strafeRemaining -= delta
           if (strafeRemaining <= 1e-9 || step.lengthSq() < intendedDistance * .9) {
             strafeDirection *= -1
@@ -174,7 +205,7 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
         }
         syncBox()
       }
-      const next = step.lengthSq() > 0 ? walk : idle
+      const next = sliding === false && step.lengthSq() > 0 ? walk : idle
 
       if (next && next !== current) {
         current?.fadeOut(.1)
@@ -182,6 +213,9 @@ export const createEnemyArgus = ({ id, scene, model, animations, bounds, duel, d
         current = next
       }
       mixer.update(delta)
+      if (maneuver.sliding) {
+        maneuver.pose()
+      }
       if (fire.update(player, distance, visible, delta)) {
         recoil?.reset().play()
       }

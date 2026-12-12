@@ -50,14 +50,14 @@ const mockSounds = t => {
   return { sounds, tracks }
 }
 
-const setup = (t, map = district.scene) => {
+const setup = (t, map = district.scene, effectsVolume) => {
   const { sounds, tracks } = mockSounds(t)
   const scene = new Scene()
   const bounds = createAshfallBounds()
   const hits = []
   const duel = createDuel(health => hits.push(health))
   const enemy = createEnemyArgus({ id: 0, scene, model: argus.scene, animations: argus.animations, bounds, duel,
-    district: map, audible: () => true, play: track => {
+    district: map, effectsVolume, audible: () => true, play: track => {
       track.paused = false
       sounds.push(track.src.split('/').at(-1))
     }
@@ -748,7 +748,7 @@ test('browser checkpoint restores an unfinished fight and keeps settings after c
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const values = new Map()
   const storage = createGameStorage(2)
-  const settings = { sound: false, sensitivity: 1.4 }
+  const settings = { sound: false, sensitivity: 1.4, musicVolume: 0, effectsVolume: .35 }
   const pose = { x: 1, z: 3, yaw: 2.7 }
   const ammo = createArgusAmmo()
   const duel = createDuel(() => {}, 2)
@@ -775,6 +775,10 @@ test('browser checkpoint restores an unfinished fight and keeps settings after c
     }
   })
   assert.equal(storage.load(), null)
+  storage.saveSettings({ sound: false, sensitivity: 1.4 })
+  assert.deepEqual(storage.settings(), { ...settings, musicVolume: .5, effectsVolume: 1 })
+  storage.saveSettings({ ...settings, effectsVolume: 1.5 })
+  assert.deepEqual(storage.settings(), { ...settings, effectsVolume: 1 })
   assert.equal(storage.saveSettings(settings), true)
   assert.equal(storage.save(game), true)
   const loaded = createGameStorage(2).load()
@@ -810,7 +814,7 @@ test('browser checkpoint restores an unfinished fight and keeps settings after c
   delete globalThis.localStorage
   assert.equal(storage.save(game), false)
   assert.equal(storage.load(), null)
-  assert.deepEqual(storage.settings(), { sound: true, sensitivity: 1 })
+  assert.deepEqual(storage.settings(), { sound: true, sensitivity: 1, musicVolume: .5, effectsVolume: 1 })
 })
 
 test('restoring an enemy moves its collision box before the first frame', t => {
@@ -823,4 +827,86 @@ test('restoring an enemy moves its collision box before the first frame', t => {
   assert.equal(center.x, -7)
   assert.equal(center.z, 1)
   assert.ok(enemy.model.getWorldDirection(center).z < -.9)
+})
+
+const launchAtEnemy = (t, fps, playerZ, enemyZ) => {
+  const { enemy, scene, duel, player } = setup(t)
+  const camera = new PerspectiveCamera()
+  const sensor = new Object3D()
+  const effects = createArgusEffects({
+    scene, sensor, aim: camera, district: new Object3D(), duel, targets: [enemy],
+    ammo: createArgusAmmo(), damage: duel.hitEnemy, audible: () => false, play() {}
+  })
+  const advance = frames => {
+    for (let frame = 0; frame < frames; frame++) {
+      effects.update(1 / fps)
+      enemy.update(player.position, 1 / fps)
+    }
+  }
+
+  t.after(() => {
+    effects.dispose()
+    enemy.dispose()
+  })
+  enemy.restore(0, enemyZ, Math.PI)
+  player.position.set(0, 0, playerZ)
+  camera.position.set(0, 1.6, playerZ)
+  sensor.position.copy(camera.position)
+  camera.lookAt(0, 1.6, enemyZ)
+  effects.launch()
+  return { enemy, advance }
+}
+
+for (const fps of [30, 120]) {
+  test(`enemy dodges a distant rocket once and needs time to recover at ${fps} fps`, t => {
+    const { enemy, advance } = launchAtEnemy(t, fps, -9, 3)
+    const { position } = enemy.model
+
+    advance(fps / 10)
+    assert.equal(position.x, 0)
+    advance(fps * .6)
+    assert.equal(enemy.hp, 1000)
+    assert.ok(Math.abs(Math.abs(position.x) - 5) < .1)
+    enemy.incomingRocket(.4)
+    advance(fps / 2)
+    assert.ok(Math.abs(position.x) > 4 && Math.abs(position.x) < 5)
+  })
+}
+
+test('enemy cannot dodge a rocket arriving before the reaction delay', t => {
+  const { enemy, advance } = launchAtEnemy(t, 60, 0, 3)
+
+  advance(30)
+  assert.equal(enemy.hp, 978)
+  assert.ok(Math.abs(enemy.model.position.x) < 1)
+})
+
+test('Ashfall barriers limit enemy dodge distance', t => {
+  const { enemy, advance } = launchAtEnemy(t, 60, -7, 5)
+
+  advance(38)
+  assert.ok(Math.abs(enemy.model.position.x) > 1)
+  assert.ok(Math.abs(enemy.model.position.x) < 4.9)
+})
+
+test('enemy effects volume scales distance attenuation without compounding', t => {
+  let volume = 1
+  const { duel, enemy, tracks } = setup(t, district.scene, () => volume)
+  const [gun] = tracks
+  const player = new Vector3()
+
+  t.after(() => enemy.dispose())
+  duel.start()
+  enemy.update(player, 1.5)
+  enemy.update(player, 0)
+  const full = gun.volume
+
+  assert.ok(full > 0 && full < 1)
+  volume = .25
+  enemy.update(player, 0)
+  enemy.update(player, 0)
+  assert.ok(Math.abs(gun.volume - full * .25) < .001)
+  volume = 0
+  enemy.update(player, 0)
+  assert.equal(gun.volume, 0)
 })

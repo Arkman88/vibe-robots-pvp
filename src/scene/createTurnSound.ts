@@ -17,12 +17,12 @@ export const createTurnSound = (track: HTMLAudioElement, play: (audio: HTMLAudio
 
   return {
     stop,
-    update(speed: number, delta: number) {
+    update(speed: number, delta: number, volume = 1) {
       const target = speed > MIN_SPEED ? Math.sqrt(Math.min(speed, 1)) : 0
 
       level = MathUtils.damp(level, target, target > level ? 30 : 18, delta)
       if (level > .01) {
-        track.volume = MAX_VOLUME * level
+        track.volume = MAX_VOLUME * level * volume
         track.playbackRate = .78 + .52 * level
         if (playing === false) {
           playing = true

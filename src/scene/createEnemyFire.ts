@@ -16,16 +16,17 @@ export type EnemyFireOptions = {
   district: Object3D
   duel: Duel
   play: (track: HTMLAudioElement) => void
+  effectsVolume?: () => number
   audible: () => boolean
 }
 
-export const createEnemyFire = ({ id, scene, district, duel, play, audible }: EnemyFireOptions, sensor: Object3D) => {
+export const createEnemyFire = ({ id, scene, district, duel, play, effectsVolume, audible }: EnemyFireOptions, sensor: Object3D) => {
   const ammo = createArgusAmmo()
   const hitbox = new Box3()
   const center = new Vector3()
   const aim = new Vector3()
   const effects = createArgusEffects({
-    scene, district, duel, play, audible, sensor, ammo, targets: [{ id, hitbox }], aim,
+    scene, district, duel, play, effectsVolume, audible, sensor, ammo, targets: [{ id, hitbox }], aim,
     damage: duel.hitPlayer, listener: center
   })
   let burstDelay = 1.5 + id

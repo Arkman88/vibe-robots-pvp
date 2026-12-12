@@ -24,6 +24,9 @@ import { createArgusEffects } from './createArgusEffects'
 import { createTurnSound } from './createTurnSound'
 import { createAshfallBounds } from './createAshfallBounds'
 
+const [musicUrl] = Object.values(import.meta.glob<string>('../audio/ashfall.{wav,mp3,ogg}', {
+  eager: true, query: '?url', import: 'default'
+}))
 const storage = createGameStorage(SPAWNS.length)
 const GROUND_Y = .012
 const CAMERA_PIVOT_HEIGHT = 1.85
@@ -45,8 +48,7 @@ export const NvidraScene = () => {
   const [initial, setInitial] = useState(true)
   const [storageError, setStorageError] = useState(false)
   const [settings, setSettings] = useState(storage.settings)
-  const { sound, sensitivity } = settings
-  const sensitivityScale = useRef(sensitivity)
+  const preferences = useRef(settings)
   const [ammo] = useState(createArgusAmmo)
   const overlay = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -66,10 +68,13 @@ export const NvidraScene = () => {
   const landing = useRef<HTMLAudioElement>(null)
   const actionSound = useRef<HTMLAudioElement | null>(null)
   const walking = useRef(false)
-  const enabled = useRef(sound)
+  const music = useRef<HTMLAudioElement>(null)
   const [soundError, setSoundError] = useState(false)
   const [paused, setPaused] = useState(true)
   const [status, setStatus] = useState('Загрузка модели…')
+
+  const effectsVolume = () => preferences.current.effectsVolume
+  const audible = () => preferences.current.sound && effectsVolume() > 0 && speed.current > 0
 
   const playSound = (track: HTMLAudioElement) => {
     setSoundError(false)
@@ -80,6 +85,25 @@ export const NvidraScene = () => {
     })
   }
 
+  const playEffect = (track: HTMLAudioElement) => {
+    track.volume = effectsVolume()
+    playSound(track)
+  }
+
+  const syncMusic = () => {
+    const { current } = music
+    const { sound, musicVolume } = preferences.current
+
+    if (current) {
+      current.volume = musicVolume
+      if (sound && musicVolume > 0 && speed.current > 0) {
+        playSound(current)
+      } else {
+        current.pause()
+      }
+    }
+  }
+
   const syncSound = (playing: boolean) => {
     const { current } = audio
 
@@ -87,7 +111,7 @@ export const NvidraScene = () => {
       if (playing) {
         current.playbackRate = 1
         current.currentTime = 0
-        playSound(current)
+        playEffect(current)
       } else {
         current.pause()
       }
@@ -97,6 +121,7 @@ export const NvidraScene = () => {
   const pause = () => {
     if (speed.current > 0 && restart.current) {
       speed.current = 0
+      music.current?.pause()
       effects.current?.silence()
       silenceEnemy.current?.()
       turnSound.current?.stop()
@@ -115,17 +140,17 @@ export const NvidraScene = () => {
 
     speed.current = 1
     setPaused(false)
-    if (current && sound && current.ended === false) {
-      playSound(current)
+    syncMusic()
+    if (current && audible() && current.ended === false) {
+      playEffect(current)
     }
-    syncSound(sound && walking.current)
+    syncSound(audible() && walking.current)
     canvas.current?.focus()
     void canvas.current?.requestPointerLock()?.catch(() => canvas.current?.focus())
   }
 
   const changeSettings = (next: Settings) => {
-    enabled.current = next.sound
-    sensitivityScale.current = next.sensitivity
+    preferences.current = next
     setSettings(next)
     if (storage.saveSettings(next) === false) {
       setStorageError(true)
@@ -172,8 +197,8 @@ export const NvidraScene = () => {
       }
       const look = ({ movementX, movementY }: MouseEvent) => {
         if (document.pointerLockElement === current && speed.current > 0) {
-          yaw -= movementX * .0025 * sensitivityScale.current
-          pitch = MathUtils.clamp(pitch + movementY * .0025 * sensitivityScale.current, -.25, 1.18)
+          yaw -= movementX * .0025 * preferences.current.sensitivity
+          pitch = MathUtils.clamp(pitch + movementY * .0025 * preferences.current.sensitivity, -.25, 1.18)
         }
       }
       const zoom = (event: WheelEvent) => {
@@ -248,17 +273,16 @@ export const NvidraScene = () => {
           const damage = createDamageVisuals(scene)
           let selected = robot
           let drone = models[selected].scene
-          const audible = () => enabled.current && speed.current > 0
           const spawnSquad = () => createEnemySquad({
             damage, wreck: wrecks.Argus,
-            scene, model: argus.scene, animations: argus.animations, bounds, duel, district, play: playSound, audible
+            scene, model: argus.scene, animations: argus.animations, bounds, duel, district, play: playSound, effectsVolume, audible
           })
           let squad = spawnSquad()
           const sensor = argus.scene.getObjectByName('Sensor')
           const bindRobot = (name: Robot) => {
             effects.current = name === 'Argus' && sensor ? createArgusEffects({
               duel, targets: squad.members, ammo, scene, sensor, district, aim: camera,
-              damage: duel.hitEnemy, onShot: feedback.shot, play: playSound, audible
+              damage: duel.hitEnemy, onShot: feedback.shot, play: playSound, effectsVolume, audible
             }) : undefined
 
             return createDroneController({
@@ -273,21 +297,21 @@ export const NvidraScene = () => {
                 if (track && audible()) {
                   actionSound.current = track
                   track.currentTime = 0
-                  playSound(track)
+                  playEffect(track)
                 }
               },
               onStep: rate => {
-                if (enabled.current && speed.current > 0) {
+                if (audible()) {
                   // The second half of the one-second clip contains one complete footfall.
                   steps.playbackRate = rate
                   steps.currentTime = .5
-                  playSound(steps)
+                  playEffect(steps)
                 }
               },
               onWalk: moving => {
                 if (name === 'Repair Drone') {
                   walking.current = moving
-                  syncSound(moving && enabled.current)
+                  syncSound(moving && audible())
                 }
               }
             })
@@ -354,6 +378,7 @@ export const NvidraScene = () => {
             pitch = saved?.pitch ?? .2
             distance = saved?.distance ?? 8
             speed.current = 1
+            syncMusic()
             previous = performance.now()
             setPaused(false)
             setInitial(false)
@@ -446,8 +471,8 @@ export const NvidraScene = () => {
                 controller.reactToHit()
               }
               hud.update(drone.position, squad.members, displacement.lengthSq() > 0, controller.dashTime)
-              if (enabled.current && drone === argus.scene) {
-                turn.update(turnSpeed, delta)
+              if (audible() && drone === argus.scene) {
+                turn.update(turnSpeed, delta, effectsVolume())
               }
             }
             if (playing && speed.current > 0 && (duel.over || now >= nextSave)) {
@@ -457,6 +482,7 @@ export const NvidraScene = () => {
               drone.position.y = GROUND_Y
               damage.destroy(drone, wrecks[selected])
               speed.current = 0
+              music.current?.pause()
               stopAudio()
               if (document.pointerLockElement === current) {
                 document.exitPointerLock()
@@ -498,6 +524,7 @@ export const NvidraScene = () => {
   }, [])
 
   return <>
+    {musicUrl && <audio ref={music} loop preload="none" src={musicUrl} />}
     <audio ref={audio} loop={robot === 'Repair Drone'} preload="auto"
       src={robot === 'Argus' ? '/assets/nvidra-argus/steps.wav' : '/assets/nvidra-repair-drone/steps.wav'} />
     <audio ref={torso} loop preload="auto" src="/assets/nvidra-argus/torso-turn.wav" />
@@ -510,7 +537,7 @@ export const NvidraScene = () => {
     {status && <div className="load-status" role="status">{status}</div>}
     {status === '' && paused === false && defeated === false &&
       <button className="open-pause" onClick={pause}>Ⅱ　ESC</button>}
-    {status === '' && paused && <GameMenu initial={initial} canContinue={initial === false || saved !== null}
+    {status === '' && paused && <GameMenu musicAvailable={Boolean(musicUrl)} initial={initial} canContinue={initial === false || saved !== null}
       onContinue={initial ? () => restart.current?.(saved ?? undefined) : resume}
       onNew={() => restart.current?.()} settings={settings} onSettings={changeSettings}>
       <div role="group" aria-label="Модель робота">

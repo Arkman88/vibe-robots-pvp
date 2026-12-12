@@ -85,6 +85,6 @@ header [role=group] button[aria-pressed=true] { background: #baff50; color: #101
 }
 .pause-menu button:disabled { opacity: .45; cursor: not-allowed; border-color: #57656c; }
 
-.sensitivity { display: grid; width: min(94%, 360px); gap: 8px; text-align: center; }
-.sensitivity input { accent-color: #baff50; margin: 0; }
+.setting-slider { display: grid; width: min(94%, 360px); gap: 8px; text-align: center; }
+.setting-slider input { accent-color: #baff50; margin: 0; }
 .storage-error { position: absolute; z-index: 3; top: 4px; align-self: center; color: #ffca62; }

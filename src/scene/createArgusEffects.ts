@@ -16,7 +16,7 @@ const TRAIL_SPACING = .32
 
 type EffectsOptions = {
   duel: Duel
-  targets: readonly { id: number, hitbox: Box3 }[]
+  targets: readonly { id: number, hitbox: Box3, incomingRocket?: (seconds: number) => void }[]
   ammo: ArgusAmmo
   scene: Scene
   sensor: Object3D
@@ -26,10 +26,11 @@ type EffectsOptions = {
   aim: PerspectiveCamera | Vector3
   damage: Duel['hitPlayer']
   play: (track: HTMLAudioElement) => void
+  effectsVolume?: () => number
   audible: () => boolean
 }
 
-export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, district, aim, damage, play, audible, listener, onShot }: EffectsOptions) => {
+export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, district, aim, damage, play, effectsVolume, audible, listener, onShot }: EffectsOptions) => {
   const camera = aim instanceof Vector3 ? undefined : aim
   const gun = new Audio('/assets/nvidra-argus/machine-gun.wav')
   const launch = new Audio('/assets/nvidra-argus/missile-launch.wav')
@@ -66,7 +67,7 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
 
   const closestTarget = (ray: Ray, limit: number) => {
     let nearest = limit
-    let id: number | undefined
+    let closest: typeof targets[number] | undefined
 
     for (const target of targets) {
       if (duel.enemyHp(target.id) > 0 && ray.intersectBox(target.hitbox, candidate)) {
@@ -74,12 +75,12 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
 
         if (distance < nearest) {
           nearest = distance
-          id = target.id
+          closest = target
           contact.copy(candidate)
         }
       }
     }
-    return id
+    return closest
   }
 
   const trace = (destination: Vector3, normal: Vector3, launchPoint?: Vector3) => {
@@ -101,16 +102,18 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
     const [hit] = intersections
 
     // AI rockets already point at the target. Keep flying to the scenery if the player dodges.
-    const id = (camera || launchPoint === undefined) && duel.over === false
+    const target = (camera || launchPoint === undefined) && duel.over === false
       ? closestTarget(ray, hit?.distance ?? raycaster.far)
       : undefined
 
-    if (id !== undefined) {
+    if (target !== undefined) {
       destination.copy(contact)
       normal.copy(ray.direction).negate()
       if (launchPoint === undefined) {
-        damage('Bullet', id)
+        damage('Bullet', target.id)
         trigger(armorHit)
+      } else {
+        target.incomingRocket?.(launchPoint.distanceTo(destination) / FLIGHT_SPEED)
       }
       return launchPoint === undefined
     }
@@ -139,7 +142,7 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
     } else if (listener) {
       distanceSquared = listener.distanceToSquared(track === impact ? impactPosition : source)
     }
-    const volume = base / (1 + distanceSquared / (HALF_VOLUME_METERS ** 2))
+    const volume = base * (effectsVolume?.() ?? 1) / (1 + distanceSquared / (HALF_VOLUME_METERS ** 2))
 
     if (track === armorHit || Math.abs(track.volume - volume) > .001) {
       track.volume = volume
@@ -285,7 +288,7 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
             normal.copy(direction).negate()
             particles.explode(contact, normal, true)
             trigger(impact, contact)
-            damage('Rocket', direct)
+            damage('Rocket', direct.id)
             trigger(armorHit)
           } else if (travel >= remaining) {
             mesh.visible = false

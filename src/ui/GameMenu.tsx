@@ -2,7 +2,14 @@ import { type ReactNode, useState } from 'react'
 
 import { type Settings } from '../scene/createGameStorage'
 
+const SLIDERS = [
+  { key: 'musicVolume', label: 'Музыка', min: 0, max: 1, step: .01 },
+  { key: 'effectsVolume', label: 'Звуковые эффекты', min: 0, max: 1, step: .01 },
+  { key: 'sensitivity', label: 'Чувствительность мыши', min: .5, max: 2, step: .1 }
+] as const
+
 type MenuProps = {
+  musicAvailable: boolean
   initial: boolean
   canContinue: boolean
   onContinue: () => void
@@ -12,22 +19,25 @@ type MenuProps = {
   children: ReactNode
 }
 
-export const GameMenu = ({ initial, canContinue, onContinue, onNew, settings, onSettings, children }: MenuProps) => {
+export const GameMenu = ({ musicAvailable, initial, canContinue, onContinue, onNew, settings, onSettings, children }: MenuProps) => {
   const [editing, setEditing] = useState(false)
-  const { sound, sensitivity } = settings
+  const { sound } = settings
 
   return <header className="pause-menu">
     <strong>ASHFALL　/　1 × 3</strong>
     <h2>{editing ? 'Настройки' : initial ? 'VIBE ROBOTS' : 'Пауза'}</h2>
     {editing ? <>
-      <button aria-pressed={sound} onClick={() => onSettings({ sound: !sound, sensitivity })}>
+      <button aria-pressed={sound} onClick={() => onSettings({ ...settings, sound: !sound })}>
         Звук · {sound ? 'Вкл' : 'Выкл'}
       </button>
-      <label className="sensitivity">
-        Чувствительность мыши · {Math.round(sensitivity * 100)}%
-        <input type="range" min=".5" max="2" step=".1" value={sensitivity}
-          onChange={({ currentTarget }) => onSettings({ sound, sensitivity: currentTarget.valueAsNumber })} />
-      </label>
+      {SLIDERS.map(({ key, label, min, max, step }) =>
+        <label key={key} className="setting-slider">
+          {label} · {Math.round(settings[key] * 100)}%
+          <input type="range" min={min} max={max} step={step} value={settings[key]}
+            onChange={({ currentTarget }) => onSettings({ ...settings, [key]: currentTarget.valueAsNumber })} />
+          {key === 'musicVolume' && !musicAvailable && <small>Фоновая музыка пока не добавлена</small>}
+        </label>
+      )}
       {children}
       <button className="resume" onClick={() => setEditing(false)}>Назад</button>
     </> : <>
