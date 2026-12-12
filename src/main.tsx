@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
-import { NvidraScene } from './scene/NvidraScene'
+import { GamePage } from './GamePage'
 import './style.css'
 
 const container = document.getElementById('app')
@@ -9,7 +9,7 @@ const container = document.getElementById('app')
 if (container !== null) {
   const root = createRoot(container)
 
-  root.render(<StrictMode><NvidraScene /></StrictMode>)
+  root.render(<StrictMode><GamePage /></StrictMode>)
   if (import.meta.hot) {
     import.meta.hot.dispose(() => root.unmount())
   }

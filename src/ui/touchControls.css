@@ -1,5 +1,4 @@
 @media (pointer: coarse) {
-  #app { --game-scale: 1; }
   .open-pause {
     z-index: 2;
     top: max(8px, env(safe-area-inset-top));

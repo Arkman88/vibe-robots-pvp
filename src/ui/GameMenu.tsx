@@ -11,6 +11,7 @@ const SLIDERS = [
 
 type MenuProps = {
   musicAvailable: boolean
+  onLeave: () => void
   onMainMenu?: () => void
   canContinue: boolean
   onContinue: () => void
@@ -20,7 +21,7 @@ type MenuProps = {
   children: ReactNode
 }
 
-export const GameMenu = ({ musicAvailable, onMainMenu, canContinue, onContinue, onNew, settings, onSettings, children }: MenuProps) => {
+export const GameMenu = ({ musicAvailable, onLeave, onMainMenu, canContinue, onContinue, onNew, settings, onSettings, children }: MenuProps) => {
   const [editing, setEditing] = useState(false)
   const { sound } = settings
 
@@ -45,7 +46,9 @@ export const GameMenu = ({ musicAvailable, onMainMenu, canContinue, onContinue, 
       <button className={canContinue ? 'resume' : ''} disabled={!canContinue} onClick={onContinue}>Продолжить</button>
       <button className={canContinue ? '' : 'resume'} onClick={onNew}>Начать новую игру</button>
       <button onClick={() => setEditing(true)}>Настройки</button>
-      {onMainMenu && <button onClick={onMainMenu}>В главное меню</button>}
+      {onMainMenu
+        ? <button onClick={onMainMenu}>В главное меню</button>
+        : <button onClick={onLeave}>На сайт</button>}
     </>}
   </header>
 }

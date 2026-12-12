@@ -41,7 +41,9 @@ const CONTROLS: Record<Robot, string> = {
   Argus: 'WASD · Shift — рывок · Space — прыжок · ЛКМ — пулемёт · ПКМ — ракета · R — перезарядка · Колесо — масштаб'
 }
 
-export const NvidraScene = () => {
+type SceneProps = { onLeave: () => void }
+
+export const NvidraScene = ({ onLeave }: SceneProps) => {
   const [health, setHealth] = useState<Health>(() => ({ player: MAX_HP, enemies: SPAWNS.map(() => MAX_HP) }))
   const defeated = health.player === 0
   const restart = useRef<((saved?: SaveGame) => void) | null>(null)
@@ -559,10 +561,14 @@ export const NvidraScene = () => {
     <audio ref={quick} preload="auto" src="/assets/nvidra-repair-drone/quick.wav" />
     <audio ref={spin} preload="auto" src="/assets/nvidra-repair-drone/spin.wav" />
     <audio ref={pulse} preload="auto" src="/assets/nvidra-repair-drone/pulse.wav" />
-    {status && <div className="load-status" role="status">{status}</div>}
+    {status && <div className="load-status" role="status">
+      {status}
+      <button onClick={onLeave}>На сайт</button>
+    </div>}
     {status === '' && paused === false && defeated === false &&
       <button className="open-pause" onClick={pause} aria-label="Пауза">{touch ? 'Ⅱ' : 'Ⅱ　ESC'}</button>}
-    {status === '' && paused && <GameMenu musicAvailable={Boolean(musicUrl)} canContinue={canContinue}
+    {status === '' && paused && <GameMenu
+      onLeave={onLeave} musicAvailable={Boolean(musicUrl)} canContinue={canContinue}
       onMainMenu={menu === 'pause' ? () => setMenu('main') : undefined}
       onContinue={menu === 'start' ? () => restart.current?.(saved ?? undefined) : resume}
       onNew={() => restart.current?.()} settings={settings} onSettings={changeSettings}>

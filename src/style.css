@@ -5,21 +5,15 @@ body {
   color: #e9e3d6;
   font: 14px system-ui;
   min-height: 100dvh;
-  display: grid;
-  place-items: center;
 }
-#app {
-  /* Keep the viewport aspect ratio while using half its area. */
-  --game-scale: 0.70710678;
-  position: relative;
+.game-window {
+  position: fixed;
+  inset: 0;
   container-type: size;
-  width: calc(100vw * var(--game-scale));
-  height: calc(100dvh * var(--game-scale));
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-:root:fullscreen #app { --game-scale: 1; }
 button { padding: 8px 14px; background: #25343f; color: inherit; border: 1px solid #57656c; border-radius: 6px; cursor: pointer; }
 button:hover, button[aria-pressed=true] { border-color: #baff50; }
 canvas { display: block; }
