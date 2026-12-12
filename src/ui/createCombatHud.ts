@@ -1,0 +1,126 @@
+import { type PerspectiveCamera, Vector3 } from 'three'
+
+import { MAX_HP } from '../scene/createDuel'
+import { type createEnemyArgus } from '../scene/createEnemyArgus'
+import { type createAshfallBounds } from '../scene/createAshfallBounds'
+import { type createCombatFeedback } from '../scene/createCombatFeedback'
+import './combatHud.css'
+
+export const createCombatHud = (
+  root: HTMLDivElement, camera: PerspectiveCamera, feedback: ReturnType<typeof createCombatFeedback>,
+  bounds: ReturnType<typeof createAshfallBounds>
+) => {
+  const add = (className: string) => {
+    const element = document.createElement('span')
+
+    element.className = className
+    root.append(element)
+    return element
+  }
+  const sight = add('combat-sight')
+  const marker = add('combat-hit')
+  const compass = add('combat-compass')
+  const dash = add('combat-dash')
+  const targets = Array.from(feedback.incoming, () => ({
+    warning: add('combat-direction'), bar: add('combat-bar'), point: new Vector3(), hp: -1, visible: false
+  }))
+  const labels = feedback.numbers.map(() => add('combat-number'))
+  const directions = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ']
+  let bearing = -1
+  let cooldown = -1
+  let spread = 0
+  let hadLabels = false
+
+  return {
+    update(player: Vector3, enemies: readonly ReturnType<typeof createEnemyArgus>[], moving: boolean, dashTime: number) {
+      const { recoil, hit, incoming, numbers, showing } = feedback
+      const heading = (Math.round(-camera.rotation.y * 180 / Math.PI) % 360 + 360) % 360
+      const tenths = Math.ceil(dashTime * 10)
+      const nextSpread = Math.round(recoil * 650) + (moving ? 3 : 0)
+
+      if (spread !== nextSpread) {
+        sight.style.setProperty('--spread', nextSpread + 'px')
+        spread = nextSpread
+      }
+      marker.style.opacity = String(Math.min(1, hit * 2))
+      if (heading !== bearing) {
+        bearing = heading
+        compass.textContent = directions[Math.round(heading / 45) % 8] + ' · ' + String(heading).padStart(3, '0') + '°'
+      }
+      if (tenths !== cooldown) {
+        cooldown = tenths
+        dash.textContent = 'SHIFT  ' + (tenths > 0 ? (tenths / 10).toFixed(1) + ' с' : 'РЫВОК') + '     SPACE  ПРЫЖОК'
+        dash.classList.toggle('charging', tenths > 0)
+      }
+      camera.updateMatrixWorld()
+      for (const { id, hp, model: { position } } of enemies) {
+        const target = targets[id]
+        const strength = incoming[id] ?? 0
+
+        if (target) {
+          const { point, bar, warning } = target
+
+          warning.style.opacity = String(Math.min(1, strength * 2))
+          if (strength > 0) {
+            const angle = Math.atan2(position.x - player.x, player.z - position.z) + camera.rotation.y
+
+            warning.style.transform = 'rotate(' + angle + 'rad)'
+          }
+          point.copy(position)
+          point.y += 3.5
+          point.project(camera)
+          target.visible = Math.abs(point.z) < 1 && Math.abs(point.x) < 1 && bounds.clearPath(player, position)
+          const hidden = hp === 0 || target.visible === false
+
+          if (bar.hidden !== hidden) {
+            bar.hidden = hidden
+          }
+          if (bar.hidden === false) {
+            bar.style.left = (50 + point.x * 50) + '%'
+            bar.style.top = (50 - point.y * 50) + '%'
+            if (target.hp !== hp) {
+              target.hp = hp
+              bar.textContent = 'ARGUS 0' + (id + 1) + '   ' + hp
+              bar.style.setProperty('--hp', (100 * hp / MAX_HP) + '%')
+            }
+          }
+        }
+      }
+      if (showing || hadLabels) {
+        hadLabels = showing
+        for (let i = 0; i < numbers.length; i++) {
+          const entry = numbers[i]
+          const label = labels[i]
+          const target = entry && targets[entry.id]
+
+          if (entry && label && target) {
+            const { point } = target
+            const { amount, life } = entry
+            const visible = life > 0 && target.visible
+
+            if (label.hidden === visible) {
+              label.hidden = !visible
+            }
+            if (visible) {
+              const text = '−' + amount
+              const x = ((i % 3) - 1) * 32
+              const y = -42 - 90 * (1 - life)
+
+              if (label.textContent !== text) {
+                label.textContent = text
+                label.classList.toggle('heavy-hit', amount > 10)
+              }
+              label.style.left = (50 + point.x * 50) + '%'
+              label.style.top = (50 - point.y * 50) + '%'
+              label.style.transform = 'translate(-50%, -50%) translate(' + x + 'px,' + y + 'px)'
+              label.style.opacity = String(Math.min(1, life * 3))
+            }
+          }
+        }
+      }
+    },
+    dispose() {
+      root.replaceChildren()
+    }
+  }
+}

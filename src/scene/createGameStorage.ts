@@ -1,0 +1,79 @@
+import { MAGAZINE, RELOAD_SECONDS, REFILL_SECONDS, ROCKETS, type ArgusAmmo } from './createArgusAmmo'
+import { MAX_HP, type Health } from './createDuel'
+
+const SAVE_KEY = 'vibe-robots-pvp.ashfall.v1'
+const SETTINGS_KEY = 'vibe-robots-pvp.settings.v1'
+
+type Pose = { x: number, z: number, yaw: number }
+export type Settings = { sound: boolean, sensitivity: number }
+export type SaveGame = {
+  health: Health
+  player: Pose
+  enemies: Pose[]
+  ammo: ReturnType<ArgusAmmo['getSnapshot']>
+  yaw: number
+  pitch: number
+  distance: number
+}
+
+const validPose = (pose: Pose) => pose && Number.isFinite(pose.yaw) &&
+  Number.isFinite(pose.x) && Math.abs(pose.x) <= 26 && Number.isFinite(pose.z) && Math.abs(pose.z) <= 26
+
+const validHp = (hp: number) => Number.isInteger(hp) && hp >= 0 && hp <= MAX_HP
+
+export const createGameStorage = (count: number) => {
+  const read = (key: string) => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? 'null')
+    } catch {
+      return null
+    }
+  }
+  const write = (key: string, value: SaveGame | Settings | null) => {
+    try {
+      if (value) {
+        localStorage.setItem(key, JSON.stringify(value))
+      } else {
+        localStorage.removeItem(key)
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  return {
+    settings(): Settings {
+      const settings = read(SETTINGS_KEY)
+
+      if (typeof settings?.sound === 'boolean' && Number.isFinite(settings.sensitivity) &&
+          settings.sensitivity >= .5 && settings.sensitivity <= 2) {
+        return settings
+      }
+      return { sound: true, sensitivity: 1 }
+    },
+    saveSettings: (settings: Settings) => write(SETTINGS_KEY, settings),
+    save: (game: SaveGame | null) => write(SAVE_KEY, game),
+    load(): SaveGame | null {
+      const game: SaveGame | null = read(SAVE_KEY)
+
+      if (game?.health && game.ammo && validPose(game.player)) {
+        const { health, enemies, ammo: { rounds, rockets, gunTime, rocketTime }, yaw, pitch, distance } = game
+
+        if (validHp(health.player) && health.player > 0 && Array.isArray(health.enemies) &&
+            health.enemies.length === count && health.enemies.every(validHp) && health.enemies.some(hp => hp > 0) &&
+            Array.isArray(enemies) && enemies.length === count && enemies.every(validPose) &&
+            Number.isInteger(rounds) && rounds >= 0 && rounds <= MAGAZINE &&
+            Number.isInteger(rockets) && rockets >= 0 && rockets <= ROCKETS &&
+            Number.isFinite(gunTime) && gunTime >= 0 && gunTime <= RELOAD_SECONDS &&
+            Number.isFinite(rocketTime) && rocketTime >= 0 && rocketTime <= REFILL_SECONDS &&
+            (rockets === 0) === (rocketTime > 0) && Number.isFinite(yaw) &&
+            Number.isFinite(pitch) && pitch >= -.25 && pitch <= 1.18 &&
+            Number.isFinite(distance) && distance >= 5 && distance <= 14) {
+          return game
+        }
+      }
+      return null
+    }
+  }
+}

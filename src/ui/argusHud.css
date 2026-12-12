@@ -1,0 +1,80 @@
+.argus-hud {
+  position: absolute;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  right: 3%;
+  display: flex;
+  padding: 10px 0;
+  background: #0c171eed;
+  border: 1px solid #79888f;
+  border-radius: 12px;
+  box-shadow: 0 3px 14px #0005;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.ammo-meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 clamp(8px, 2cqw, 20px);
+  color: #acbfc8;
+  white-space: nowrap;
+}
+
+.ammo-meter + .ammo-meter { border-left: 1px solid #45565e; }
+.ammo-meter div { min-width: 68px; }
+.ammo-meter span { color: white; font-size: 24px; font-weight: 700; }
+.ammo-meter small { display: block; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+.ammo-meter svg { color: #baff50; }
+.ammo-meter g { transform-origin: 27px 27px; transition: transform .1s linear; }
+.ammo-meter circle { transition: stroke-dashoffset .1s linear; }
+
+.reload-alert {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  color: #ff493f;
+  background: radial-gradient(ellipse, transparent 44%, #e000003d 100%);
+  animation: reload-pulse 1.1s ease-in-out infinite;
+}
+
+.reload-prompt {
+  position: relative;
+  filter: drop-shadow(0 2px 3px #180000);
+}
+
+.reload-prompt svg {
+  display: block;
+  width: clamp(54px, 10cqmin, 100px);
+  animation: reload-turn 1.6s linear infinite;
+}
+
+.reload-prompt b, .reload-prompt kbd {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.reload-prompt b {
+  bottom: 100%;
+  font: 900 clamp(28px, 7cqmin, 84px)/1.15 system-ui;
+  letter-spacing: .06em;
+}
+
+.reload-prompt kbd {
+  top: 105%;
+  padding: 2px 10px;
+  font: 800 22px system-ui;
+  background: #210608cc;
+  border: 2px solid currentColor;
+  border-radius: 6px;
+}
+
+@keyframes reload-pulse { 50% { opacity: .52; } }
+@keyframes reload-turn { to { transform: rotate(1turn); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .reload-alert, .reload-prompt svg { animation: none; }
+}

@@ -1,0 +1,312 @@
+import { type Box3, Ray, type Intersection, type Object3D, type PerspectiveCamera, Raycaster, type Scene, Vector3 } from 'three'
+
+import { type Duel } from './createDuel'
+import { type ArgusAmmo, ROCKETS } from './createArgusAmmo'
+import { createArgusTracer } from './createArgusTracer'
+import { createArgusRocket } from './createArgusRocket'
+import { createImpactParticles } from './createImpactParticles'
+
+const HALF_VOLUME_METERS = 8
+const RELOAD_VOLUME = .5
+const ARMOR_HIT_VOLUME = .5
+const IMPACT_VOLUME = .7
+const FLIGHT_SPEED = 32
+const BURST_INTERVAL = .1
+const TRAIL_SPACING = .32
+
+type EffectsOptions = {
+  duel: Duel
+  targets: readonly { id: number, hitbox: Box3 }[]
+  ammo: ArgusAmmo
+  scene: Scene
+  sensor: Object3D
+  district: Object3D
+  onShot?: (rocket: boolean) => void
+  listener?: Vector3
+  aim: PerspectiveCamera | Vector3
+  damage: Duel['hitPlayer']
+  play: (track: HTMLAudioElement) => void
+  audible: () => boolean
+}
+
+export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, district, aim, damage, play, audible, listener, onShot }: EffectsOptions) => {
+  const camera = aim instanceof Vector3 ? undefined : aim
+  const gun = new Audio('/assets/nvidra-argus/machine-gun.wav')
+  const launch = new Audio('/assets/nvidra-argus/missile-launch.wav')
+  const impact = new Audio('/assets/nvidra-argus/missile-impact.wav')
+  const reloadSound = new Audio('/assets/nvidra-argus/machine-gun-reload.wav')
+  const armorHit = new Audio('/assets/nvidra-argus/armor-hit.wav')
+  const tracks = [gun, launch, impact, reloadSound, armorHit]
+  const source = new Vector3()
+  const impactPosition = new Vector3()
+  const tracer = createArgusTracer(scene, sensor, camera === undefined)
+  const rocket = createArgusRocket()
+  const particles = createImpactParticles(scene)
+  const raycaster = new Raycaster()
+  const intersections: Intersection[] = []
+  const contact = new Vector3()
+  const candidate = new Vector3()
+  const flight = new Ray()
+  const bulletPoint = new Vector3()
+  const bulletNormal = new Vector3()
+  const trailPoint = new Vector3()
+  const shots = Array.from({ length: ROCKETS }, () => {
+    const mesh = rocket.clone()
+
+    mesh.visible = false
+    scene.add(mesh)
+    return {
+      mesh, destination: new Vector3(), normal: new Vector3(),
+      direction: new Vector3(), hit: false, trailDistance: 0
+    }
+  })
+  let socket = 0
+  let burstTime = 0
+  let firing = false
+
+  const closestTarget = (ray: Ray, limit: number) => {
+    let nearest = limit
+    let id: number | undefined
+
+    for (const target of targets) {
+      if (duel.enemyHp(target.id) > 0 && ray.intersectBox(target.hitbox, candidate)) {
+        const distance = ray.origin.distanceTo(candidate)
+
+        if (distance < nearest) {
+          nearest = distance
+          id = target.id
+          contact.copy(candidate)
+        }
+      }
+    }
+    return id
+  }
+
+  const trace = (destination: Vector3, normal: Vector3, launchPoint?: Vector3) => {
+    const { ray } = raycaster
+
+    if (aim instanceof Vector3) {
+      if (launchPoint) {
+        ray.origin.copy(launchPoint)
+      } else {
+        sensor.getWorldPosition(ray.origin)
+      }
+      ray.direction.subVectors(aim, ray.origin).normalize()
+    } else {
+      ray.origin.copy(aim.position)
+      aim.getWorldDirection(ray.direction)
+    }
+    intersections.length = 0
+    raycaster.intersectObject(district, true, intersections)
+    const [hit] = intersections
+
+    // AI rockets already point at the target. Keep flying to the scenery if the player dodges.
+    const id = (camera || launchPoint === undefined) && duel.over === false
+      ? closestTarget(ray, hit?.distance ?? raycaster.far)
+      : undefined
+
+    if (id !== undefined) {
+      destination.copy(contact)
+      normal.copy(ray.direction).negate()
+      if (launchPoint === undefined) {
+        damage('Bullet', id)
+        trigger(armorHit)
+      }
+      return launchPoint === undefined
+    }
+    if (hit?.face) {
+      normal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld)
+      if (normal.dot(ray.direction) > 0) {
+        normal.negate()
+      }
+      destination.copy(hit.point).addScaledVector(normal, .035)
+      return true
+    }
+    ray.at(raycaster.far, destination)
+    return false
+  }
+
+  const adjustVolume = (track: HTMLAudioElement) => {
+    const base = track === armorHit ? ARMOR_HIT_VOLUME
+      : track === reloadSound ? RELOAD_VOLUME
+      : track === impact ? IMPACT_VOLUME : 1
+    let distanceSquared = 0
+
+    if (track === armorHit) {
+      if (camera) {
+        distanceSquared = sensor.getWorldPosition(source).distanceToSquared(contact)
+      }
+    } else if (listener) {
+      distanceSquared = listener.distanceToSquared(track === impact ? impactPosition : source)
+    }
+    const volume = base / (1 + distanceSquared / (HALF_VOLUME_METERS ** 2))
+
+    if (track === armorHit || Math.abs(track.volume - volume) > .001) {
+      track.volume = volume
+    }
+  }
+
+  const trigger = (track: HTMLAudioElement, point?: Vector3) => {
+    if (audible()) {
+      if (point) {
+        impactPosition.copy(point)
+      }
+      adjustVolume(track)
+      track.currentTime = 0
+      play(track)
+    }
+  }
+
+  const endBurst = () => {
+    firing = false
+    gun.pause()
+  }
+
+  const bullet = () => {
+    if (ammo.fire()) {
+      if (trace(bulletPoint, bulletNormal)) {
+        particles.explode(bulletPoint, bulletNormal, false)
+      }
+      tracer.fire(bulletPoint)
+      onShot?.(false)
+      return true
+    }
+    return false
+  }
+
+  const pauseAudio = () => {
+    for (const track of tracks) {
+      track.pause()
+    }
+  }
+
+  const silence = () => {
+    firing = false
+    pauseAudio()
+  }
+
+  district.updateWorldMatrix(true, true)
+  raycaster.far = camera?.far ?? 80
+  gun.loop = true
+  reloadSound.volume = RELOAD_VOLUME
+  impact.volume = IMPACT_VOLUME
+  armorHit.playbackRate = 2
+
+  return {
+    silence,
+    pauseAudio,
+    clear() {
+      silence()
+      tracer.clear()
+      particles.clear()
+      for (const { mesh } of shots) {
+        mesh.visible = false
+      }
+    },
+    contact(point: Vector3, normal: Vector3) {
+      particles.explode(point, normal, false)
+    },
+    get firing() {
+      return firing
+    },
+    reload() {
+      if (ammo.reload()) {
+        endBurst()
+        trigger(reloadSound)
+      }
+    },
+    burst() {
+      if (bullet()) {
+        firing = true
+        burstTime = 0
+        trigger(gun)
+        return true
+      }
+      return false
+    },
+    endBurst,
+    launch() {
+      const shot = shots.find(({ mesh }) => mesh.visible === false)
+
+      if (shot && ammo.launch()) {
+        const { mesh, destination } = shot
+        const column = socket % 3 - 1
+
+        duel.start()
+        shot.trailDistance = 0
+        mesh.position.set(column * .276, .155 + Math.floor(socket / 3) * .253, .68)
+        sensor.localToWorld(mesh.position)
+        shot.hit = trace(destination, shot.normal, mesh.position)
+        mesh.lookAt(destination)
+        shot.direction.subVectors(destination, mesh.position).normalize()
+        mesh.visible = true
+        socket = (socket + 1) % shots.length
+        trigger(launch)
+        onShot?.(true)
+      }
+    },
+    update(delta: number) {
+      if (listener) {
+        sensor.getWorldPosition(source)
+        for (const track of tracks) {
+          if (track !== armorHit && track.paused === false) {
+            adjustVolume(track)
+          }
+        }
+      }
+      tracer.update(delta)
+      ammo.update(delta)
+      if (firing) {
+        burstTime += delta
+        if (burstTime + 1e-9 >= BURST_INTERVAL) {
+          burstTime -= BURST_INTERVAL
+          if (bullet() === false) {
+            endBurst()
+          }
+        }
+      }
+      for (const shot of shots) {
+        const { mesh, destination, direction, normal, hit } = shot
+
+        if (mesh.visible) {
+          const remaining = mesh.position.distanceTo(destination)
+          const travel = Math.min(remaining, FLIGHT_SPEED * delta)
+          const direct = duel.over ? undefined : closestTarget(flight.set(mesh.position, direction), travel + .001)
+
+          while (shot.trailDistance < travel) {
+            trailPoint.copy(mesh.position).addScaledVector(direction, shot.trailDistance - .65)
+            particles.trail(trailPoint)
+            shot.trailDistance += TRAIL_SPACING
+          }
+          shot.trailDistance -= travel
+          mesh.position.addScaledVector(direction, travel)
+          if (direct !== undefined) {
+            mesh.visible = false
+            normal.copy(direction).negate()
+            particles.explode(contact, normal, true)
+            trigger(impact, contact)
+            damage('Rocket', direct)
+            trigger(armorHit)
+          } else if (travel >= remaining) {
+            mesh.visible = false
+            if (hit) {
+              particles.explode(destination, normal, true)
+              trigger(impact, destination)
+            }
+          }
+        }
+      }
+      particles.update(delta)
+    },
+    dispose() {
+      silence()
+      tracer.dispose()
+      particles.dispose()
+      for (const { mesh } of shots) {
+        mesh.removeFromParent()
+      }
+      rocket.material.dispose()
+      rocket.geometry.dispose()
+    }
+  }
+}

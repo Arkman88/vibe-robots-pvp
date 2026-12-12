@@ -1,0 +1,81 @@
+.combat-hud {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.combat-sight, .combat-hit, .combat-direction {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  filter: drop-shadow(0 1px 2px #000);
+}
+.combat-sight {
+  --spread: 0px;
+  width: calc(28px + 2 * var(--spread));
+  aspect-ratio: 1;
+  height: calc(28px + 2 * var(--spread));
+  background:
+    radial-gradient(circle, #c2ff56 1.7px, transparent 2px),
+    linear-gradient(white, white) left center / 7px 2px,
+    linear-gradient(white, white) right center / 7px 2px,
+    linear-gradient(white, white) top center / 2px 7px,
+    linear-gradient(white, white) bottom center / 2px 7px;
+  background-repeat: no-repeat;
+}
+.combat-hit {
+  opacity: 0;
+  width: 34px;
+  height: 34px;
+  transform: rotate(45deg);
+  background:
+    linear-gradient(#baff50, #baff50) left center / 10px 3px,
+    linear-gradient(#baff50, #baff50) right center / 10px 3px,
+    linear-gradient(#baff50, #baff50) top center / 3px 10px,
+    linear-gradient(#baff50, #baff50) bottom center / 3px 10px;
+  background-repeat: no-repeat;
+}
+.combat-direction {
+  opacity: 0;
+  width: 156px;
+  height: 156px;
+  border-radius: 50%;
+  border: 6px solid transparent;
+  border-top-color: #ff4636;
+  clip-path: polygon(50% 50%, 21% 0, 79% 0);
+}
+.combat-number {
+  position: absolute;
+  color: white;
+  font-size: 17px;
+  font-weight: 800;
+  text-shadow: 0 1px 3px black, 0 0 5px black;
+}
+.combat-number.heavy-hit { color: #ffca62; font-size: 24px; }
+.combat-bar, .combat-compass, .combat-dash {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: pre;
+  padding: 8px 14px;
+  background: #0c171ee0;
+  font: 700 12px system-ui;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .09em;
+}
+.combat-bar {
+  transform: translate(-50%, -100%);
+  background: linear-gradient(90deg, #ff6555 var(--hp), #693739 var(--hp)) bottom / 100% 4px no-repeat, #160d10dd;
+}
+.combat-compass { top: 18px; border-top: 2px solid #baff50; }
+.combat-dash { bottom: 30px; color: #baff50; border-bottom: 2px solid; }
+.combat-dash.charging { color: #ffca62; }
+@container (max-width: 1000px) {
+  .combat-dash { bottom: 106px; }
+}
+@container (max-width: 660px) {
+  .combat-compass { top: 66px; }
+  .combat-dash { bottom: 166px; }
+  .duel-health { bottom: 97px; width: 94%; }
+  .argus-hud { width: 94%; justify-content: space-around; }
+}
