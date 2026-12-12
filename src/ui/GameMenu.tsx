@@ -10,7 +10,7 @@ const SLIDERS = [
 
 type MenuProps = {
   musicAvailable: boolean
-  initial: boolean
+  onMainMenu?: () => void
   canContinue: boolean
   onContinue: () => void
   onNew: () => void
@@ -19,13 +19,13 @@ type MenuProps = {
   children: ReactNode
 }
 
-export const GameMenu = ({ musicAvailable, initial, canContinue, onContinue, onNew, settings, onSettings, children }: MenuProps) => {
+export const GameMenu = ({ musicAvailable, onMainMenu, canContinue, onContinue, onNew, settings, onSettings, children }: MenuProps) => {
   const [editing, setEditing] = useState(false)
   const { sound } = settings
 
   return <header className="pause-menu">
     <strong>ASHFALL　/　1 × 3</strong>
-    <h2>{editing ? 'Настройки' : initial ? 'VIBE ROBOTS' : 'Пауза'}</h2>
+    <h2>{editing ? 'Настройки' : onMainMenu ? 'Пауза' : 'VIBE ROBOTS'}</h2>
     {editing ? <>
       <button aria-pressed={sound} onClick={() => onSettings({ ...settings, sound: !sound })}>
         Звук · {sound ? 'Вкл' : 'Выкл'}
@@ -44,6 +44,7 @@ export const GameMenu = ({ musicAvailable, initial, canContinue, onContinue, onN
       <button className={canContinue ? 'resume' : ''} disabled={!canContinue} onClick={onContinue}>Продолжить</button>
       <button className={canContinue ? '' : 'resume'} onClick={onNew}>Начать новую игру</button>
       <button onClick={() => setEditing(true)}>Настройки</button>
+      {onMainMenu && <button onClick={onMainMenu}>В главное меню</button>}
     </>}
   </header>
 }

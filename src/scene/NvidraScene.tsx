@@ -45,7 +45,10 @@ export const NvidraScene = () => {
   const restart = useRef<((saved?: SaveGame) => void) | null>(null)
   const checkpoint = useRef<(() => void) | null>(null)
   const [saved] = useState(storage.load)
-  const [initial, setInitial] = useState(true)
+  const [menu, setMenu] = useState<'start' | 'pause' | 'main' | null>('start')
+  const paused = menu !== null
+  const showHud = menu === null || menu === 'pause'
+  const canContinue = menu === 'start' ? saved !== null : menu === 'pause' || health.enemies.some(hp => hp > 0)
   const [storageError, setStorageError] = useState(false)
   const [settings, setSettings] = useState(storage.settings)
   const preferences = useRef(settings)
@@ -70,7 +73,6 @@ export const NvidraScene = () => {
   const walking = useRef(false)
   const music = useRef<HTMLAudioElement>(null)
   const [soundError, setSoundError] = useState(false)
-  const [paused, setPaused] = useState(true)
   const [status, setStatus] = useState('Загрузка модели…')
 
   const effectsVolume = () => preferences.current.effectsVolume
@@ -128,7 +130,7 @@ export const NvidraScene = () => {
       actionSound.current?.pause()
       syncSound(false)
       checkpoint.current?.()
-      setPaused(true)
+      setMenu('pause')
       if (document.pointerLockElement === canvas.current) {
         document.exitPointerLock()
       }
@@ -139,7 +141,7 @@ export const NvidraScene = () => {
     const { current } = actionSound
 
     speed.current = 1
-    setPaused(false)
+    setMenu(null)
     syncMusic()
     if (current && audible() && current.ended === false) {
       playEffect(current)
@@ -380,8 +382,7 @@ export const NvidraScene = () => {
             speed.current = 1
             syncMusic()
             previous = performance.now()
-            setPaused(false)
-            setInitial(false)
+            setMenu(null)
             squad = spawnSquad()
             if (saved) {
               saved.enemies.forEach(({ x, z, yaw }, id) => squad.members[id]?.restore(x, z, yaw))
@@ -537,8 +538,9 @@ export const NvidraScene = () => {
     {status && <div className="load-status" role="status">{status}</div>}
     {status === '' && paused === false && defeated === false &&
       <button className="open-pause" onClick={pause}>Ⅱ　ESC</button>}
-    {status === '' && paused && <GameMenu musicAvailable={Boolean(musicUrl)} initial={initial} canContinue={initial === false || saved !== null}
-      onContinue={initial ? () => restart.current?.(saved ?? undefined) : resume}
+    {status === '' && paused && <GameMenu musicAvailable={Boolean(musicUrl)} canContinue={canContinue}
+      onMainMenu={menu === 'pause' ? () => setMenu('main') : undefined}
+      onContinue={menu === 'start' ? () => restart.current?.(saved ?? undefined) : resume}
       onNew={() => restart.current?.()} settings={settings} onSettings={changeSettings}>
       <div role="group" aria-label="Модель робота">
         {ROBOTS.map(name => (
@@ -554,8 +556,8 @@ export const NvidraScene = () => {
     <div className="viewport">
       {document.fullscreenEnabled && <FullscreenButton />}
       <canvas tabIndex={0} ref={canvas} />
-      {robot === 'Argus' && <ArgusHud ammo={ammo} active={paused === false && defeated === false} />}
-      {status === '' && <DuelHud health={health} restart={() => restart.current?.()} />}
+      {showHud && robot === 'Argus' && <ArgusHud ammo={ammo} active={paused === false && defeated === false} />}
+      {status === '' && showHud && <DuelHud health={health} restart={() => restart.current?.()} />}
       <div ref={overlay} className="combat-hud" aria-hidden="true" hidden={Boolean(status) || paused || defeated} />
     </div>
   </>
