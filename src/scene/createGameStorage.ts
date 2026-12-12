@@ -5,7 +5,13 @@ const SAVE_KEY = 'vibe-robots-pvp.ashfall.v1'
 const SETTINGS_KEY = 'vibe-robots-pvp.settings.v1'
 
 type Pose = { x: number, z: number, yaw: number }
-export type Settings = { sound: boolean, sensitivity: number, musicVolume: number, effectsVolume: number }
+export type Settings = {
+  sound: boolean
+  sensitivity: number
+  touchSensitivity: number
+  musicVolume: number
+  effectsVolume: number
+}
 export type SaveGame = {
   health: Health
   player: Pose
@@ -45,18 +51,20 @@ export const createGameStorage = (count: number) => {
   return {
     settings(): Settings {
       const settings = read(SETTINGS_KEY)
-      const { musicVolume, effectsVolume } = settings ?? {}
+      const { musicVolume, effectsVolume, touchSensitivity } = settings ?? {}
 
       if (typeof settings?.sound === 'boolean' && Number.isFinite(settings.sensitivity) &&
           settings.sensitivity >= .5 && settings.sensitivity <= 2) {
         return {
           sound: settings.sound,
           sensitivity: settings.sensitivity,
+          touchSensitivity: Number.isFinite(touchSensitivity) && touchSensitivity >= .5 && touchSensitivity <= 2
+            ? touchSensitivity : 1,
           musicVolume: Number.isFinite(musicVolume) && musicVolume >= 0 && musicVolume <= 1 ? musicVolume : .5,
           effectsVolume: Number.isFinite(effectsVolume) && effectsVolume >= 0 && effectsVolume <= 1 ? effectsVolume : 1
         }
       }
-      return { sound: true, sensitivity: 1, musicVolume: .5, effectsVolume: 1 }
+      return { sound: true, sensitivity: 1, touchSensitivity: 1, musicVolume: .5, effectsVolume: 1 }
     },
     saveSettings: (settings: Settings) => write(SETTINGS_KEY, settings),
     save: (game: SaveGame | null) => write(SAVE_KEY, game),

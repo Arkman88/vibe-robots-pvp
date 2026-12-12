@@ -3,6 +3,7 @@ import {
   LoopOnce, Mesh, MeshBasicMaterial, RingGeometry, Vector3
 } from 'three'
 
+import { type TouchAction, type TouchInput } from './createTouchInput'
 import { type createArgusEffects } from './createArgusEffects'
 import { createHitReaction } from './createHitReaction'
 import { createArgusRecoil } from './createArgusRecoil'
@@ -21,6 +22,7 @@ const KEYS: Record<string, Move> = {
 export type Robot = 'Repair Drone' | 'Argus'
 
 type ControllerOptions = {
+  touch?: TouchInput
   effects?: ReturnType<typeof createArgusEffects>
   scene: Scene
   robot: Robot
@@ -36,7 +38,7 @@ type ControllerOptions = {
 }
 
 export const createDroneController = ({
-  effects, scene, robot, drone, animations, camera, canvas, steps, onStep, onWalk, onContact, onActionSound
+  touch, effects, scene, robot, drone, animations, camera, canvas, steps, onStep, onWalk, onContact, onActionSound
 }: ControllerOptions) => {
   const isArgus = robot === 'Argus'
   const maneuver = isArgus ? createArgusManeuver(drone) : undefined
@@ -86,12 +88,12 @@ export const createDroneController = ({
   }
 
   const readMovement = () => {
-    const x = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
-    const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
+    const x = (touch?.x ?? 0) + Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
+    const forward = (touch?.forward ?? 0) + Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
     const yaw = camera.rotation.y
 
     direction.set(x * Math.cos(yaw) - forward * Math.sin(yaw), 0,
-      -x * Math.sin(yaw) - forward * Math.cos(yaw)).normalize()
+      -x * Math.sin(yaw) - forward * Math.cos(yaw)).clampLength(0, 1)
   }
 
   const start = (command: Move) => {
@@ -113,23 +115,44 @@ export const createDroneController = ({
     }
   }
 
+  const action = (name: TouchAction, pressed: boolean) => {
+    if (paused === false) {
+      if (name === 'fire') {
+        if (pressed) {
+          if (effects?.burst()) {
+            recoil?.reset().play()
+          }
+        } else if (effects?.firing) {
+          effects.endBurst()
+        }
+      } else if (pressed) {
+        if (name === 'rocket') {
+          effects?.launch()
+        } else if (name === 'reload') {
+          effects?.reload()
+        } else if (name === 'jump') {
+          maneuver?.jump()
+        } else if (name === 'dash' && maneuver && movement) {
+          readMovement()
+          if (maneuver.slide(direction.normalize(), camera.rotation.y)) {
+            movement.reset()
+            onActionSound('Dash')
+          }
+        }
+      }
+    }
+  }
   const down = ({ code, repeat, target }: KeyboardEvent) => {
     const command = KEYS[code]
 
     if (repeat === false && paused === false && (code !== 'Space' || !(target instanceof HTMLButtonElement))) {
       keys.add(code)
       if (code === 'KeyR') {
-        effects?.reload()
-      }
-      if (code === 'Space') {
-        maneuver?.jump()
-      }
-      if ((code === 'ShiftLeft' || code === 'ShiftRight') && maneuver && movement) {
-        readMovement()
-        if (maneuver.slide(direction, camera.rotation.y)) {
-          movement.reset()
-          onActionSound('Dash')
-        }
+        action('reload', true)
+      } else if (code === 'Space') {
+        action('jump', true)
+      } else if (code === 'ShiftLeft' || code === 'ShiftRight') {
+        action('dash', true)
       }
       if (command && robot === 'Repair Drone') {
         start(command)
@@ -150,8 +173,8 @@ export const createDroneController = ({
     }
   }
   const releaseButton = ({ button }: MouseEvent) => {
-    if (button === 0 && effects?.firing) {
-      effects.endBurst()
+    if (button === 0 && document.pointerLockElement === canvas) {
+      action('fire', false)
     }
   }
   const pointer = ({ button }: MouseEvent) => {
@@ -159,18 +182,12 @@ export const createDroneController = ({
     if (paused === false && (button === 0 || button === 2)) {
       if (document.pointerLockElement === canvas) {
         if (effects) {
-          if (button === 0) {
-            if (effects.burst()) {
-              recoil?.reset().play()
-            }
-          } else {
-            effects.launch()
-          }
+          action(button === 0 ? 'fire' : 'rocket', true)
         } else {
           start(button === 0 ? 'Quick' : 'Heavy')
         }
       } else if (button === 0) {
-        void canvas.requestPointerLock()
+        void canvas.requestPointerLock?.()
       }
     }
   }
@@ -189,6 +206,7 @@ export const createDroneController = ({
   canvas.addEventListener('contextmenu', menu)
 
   return {
+    action,
     reactToHit() {
       if (hitReaction && hitReaction.isRunning() === false) {
         hitReaction.reset().play()
@@ -202,7 +220,7 @@ export const createDroneController = ({
     },
     turnTowardsAim(point: Vector3, delta: number) {
       const { position, up, quaternion } = drone
-      const locked = document.pointerLockElement === canvas
+      const locked = touch !== undefined || document.pointerLockElement === canvas
       const maxAngle = TURN_RADIANS_PER_SECOND * delta
       const moving = displacement.x !== 0 || displacement.z !== 0
       const walking = moving && sliding === false && maneuver?.active === false

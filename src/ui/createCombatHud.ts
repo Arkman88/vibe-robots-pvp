@@ -8,7 +8,7 @@ import './combatHud.css'
 
 export const createCombatHud = (
   root: HTMLDivElement, camera: PerspectiveCamera, feedback: ReturnType<typeof createCombatFeedback>,
-  bounds: ReturnType<typeof createAshfallBounds>
+  bounds: ReturnType<typeof createAshfallBounds>, touch = false
 ) => {
   const add = (className: string) => {
     const element = document.createElement('span')
@@ -49,7 +49,9 @@ export const createCombatHud = (
       }
       if (tenths !== cooldown) {
         cooldown = tenths
-        dash.textContent = 'SHIFT  ' + (tenths > 0 ? (tenths / 10).toFixed(1) + ' с' : 'РЫВОК') + '     SPACE  ПРЫЖОК'
+        const label = tenths > 0 ? (tenths / 10).toFixed(1) + ' с' : 'РЫВОК'
+
+        dash.textContent = touch ? (tenths > 0 ? 'РЫВОК · ' + label : label) : 'SHIFT  ' + label + '     SPACE  ПРЫЖОК'
         dash.classList.toggle('charging', tenths > 0)
       }
       camera.updateMatrixWorld()

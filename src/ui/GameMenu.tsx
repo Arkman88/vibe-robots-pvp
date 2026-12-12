@@ -5,6 +5,7 @@ import { type Settings } from '../scene/createGameStorage'
 const SLIDERS = [
   { key: 'musicVolume', label: 'Музыка', min: 0, max: 1, step: .01 },
   { key: 'effectsVolume', label: 'Звуковые эффекты', min: 0, max: 1, step: .01 },
+  { key: 'touchSensitivity', label: 'Чувствительность касаний', min: .5, max: 2, step: .1 },
   { key: 'sensitivity', label: 'Чувствительность мыши', min: .5, max: 2, step: .1 }
 ] as const
 

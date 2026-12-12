@@ -6,6 +6,8 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
+import { TouchControls } from '../ui/TouchControls'
+import { createTouchInput, type TouchAction } from './createTouchInput'
 import { GameMenu } from '../ui/GameMenu'
 import { createGameStorage, type SaveGame, type Settings } from './createGameStorage'
 import { createCombatHud } from '../ui/createCombatHud'
@@ -44,6 +46,8 @@ export const NvidraScene = () => {
   const defeated = health.player === 0
   const restart = useRef<((saved?: SaveGame) => void) | null>(null)
   const checkpoint = useRef<(() => void) | null>(null)
+  const [touch] = useState(() => matchMedia('(pointer: coarse)').matches ? createTouchInput() : undefined)
+  const touchAction = useRef<((action: TouchAction, pressed: boolean) => void) | null>(null)
   const [saved] = useState(storage.load)
   const [menu, setMenu] = useState<'start' | 'pause' | 'main' | null>('start')
   const paused = menu !== null
@@ -148,7 +152,9 @@ export const NvidraScene = () => {
     }
     syncSound(audible() && walking.current)
     canvas.current?.focus()
-    void canvas.current?.requestPointerLock()?.catch(() => canvas.current?.focus())
+    if (touch === undefined) {
+      void canvas.current?.requestPointerLock?.()?.catch(() => canvas.current?.focus())
+    }
   }
 
   const changeSettings = (next: Settings) => {
@@ -178,11 +184,12 @@ export const NvidraScene = () => {
     let release = () => {}
 
     if (current && overlay.current) {
-      const hud = createCombatHud(overlay.current, camera, feedback, bounds)
+      const hud = createCombatHud(overlay.current, camera, feedback, bounds, Boolean(touch))
       const renderer = new WebGLRenderer({ canvas: current, antialias: true })
       let yaw = Math.PI
       let pitch = .2
       let distance = 8
+      let touchScale = 0
       let locked = false
       const lockChanged = () => {
         const captured = document.pointerLockElement === current
@@ -221,6 +228,7 @@ export const NvidraScene = () => {
       const resize = new ResizeObserver(() => {
         const { clientWidth, clientHeight } = current
 
+        touchScale = 2 / Math.max(1, clientHeight)
         camera.aspect = clientWidth / Math.max(1, clientHeight)
         camera.updateProjectionMatrix()
         renderer.setSize(clientWidth, clientHeight, false)
@@ -288,7 +296,7 @@ export const NvidraScene = () => {
             }) : undefined
 
             return createDroneController({
-              scene, effects: effects.current,
+              scene, touch, effects: effects.current,
               robot: name, drone, animations: models[name].animations, camera, canvas: current, steps,
               onContact: action => squad.strike(drone, action),
               onActionSound: action => {
@@ -360,6 +368,11 @@ export const NvidraScene = () => {
 
           silenceEnemy.current = () => squad.silence()
           turnSound.current = turn
+          touchAction.current = (action, pressed) => {
+            if (speed.current > 0) {
+              controller.action(action, pressed)
+            }
+          }
           checkpoint.current = save
           window.addEventListener('pagehide', save)
           document.addEventListener('visibilitychange', onVisibility)
@@ -393,7 +406,9 @@ export const NvidraScene = () => {
             save()
             follow(drone.position)
             current.focus({ preventScroll: true })
-            void current.requestPointerLock()?.catch(() => current.focus())
+            if (touch === undefined) {
+              void current.requestPointerLock?.()?.catch(() => current.focus())
+            }
           }
           selectRobot.current = name => {
             const next = models[name].scene
@@ -420,6 +435,7 @@ export const NvidraScene = () => {
           release = () => {
             window.removeEventListener('pagehide', save)
             document.removeEventListener('visibilitychange', onVisibility)
+            touchAction.current = null
             checkpoint.current = null
             stopAudio()
             restart.current = null
@@ -451,6 +467,14 @@ export const NvidraScene = () => {
             let displacement: Vector3
 
             if (speed.current > 0) {
+              if (touch && (touch.yawDelta !== 0 || touch.pitchDelta !== 0)) {
+                const scale = preferences.current.touchSensitivity * touchScale
+
+                yaw += touch.yawDelta * scale
+                pitch = MathUtils.clamp(pitch + touch.pitchDelta * scale, -.25, 1.18)
+                touch.yawDelta = 0
+                touch.pitchDelta = 0
+              }
               feedback.update(delta)
             }
             displacement = controller.update(delta, speed.current === 0 || duel.defeated)
@@ -464,7 +488,7 @@ export const NvidraScene = () => {
             if (speed.current > 0 && duel.defeated === false) {
               const turnSpeed = controller.turnTowardsAim(aimPoint, delta)
 
-              if (document.pointerLockElement === current || displacement.lengthSq() > 0) {
+              if (touch || document.pointerLockElement === current || displacement.lengthSq() > 0) {
                 duel.start()
               }
               squad.update(drone.position, delta)
@@ -537,7 +561,7 @@ export const NvidraScene = () => {
     <audio ref={pulse} preload="auto" src="/assets/nvidra-repair-drone/pulse.wav" />
     {status && <div className="load-status" role="status">{status}</div>}
     {status === '' && paused === false && defeated === false &&
-      <button className="open-pause" onClick={pause}>Ⅱ　ESC</button>}
+      <button className="open-pause" onClick={pause} aria-label="Пауза">{touch ? 'Ⅱ' : 'Ⅱ　ESC'}</button>}
     {status === '' && paused && <GameMenu musicAvailable={Boolean(musicUrl)} canContinue={canContinue}
       onMainMenu={menu === 'pause' ? () => setMenu('main') : undefined}
       onContinue={menu === 'start' ? () => restart.current?.(saved ?? undefined) : resume}
@@ -549,12 +573,14 @@ export const NvidraScene = () => {
             onClick={() => selectRobot.current?.(name)}>{name}</button>
         ))}
       </div>
-      <span>{CONTROLS[robot]}</span>
+      <span>{touch ? 'Джойстик слева · Свайп для прицела · Удерживай огонь и веди пальцем для стрельбы' : CONTROLS[robot]}</span>
       {soundError && <span role="alert">Не удалось воспроизвести звук</span>}
     </GameMenu>}
     {storageError && <div className="storage-error" role="alert">Не удалось сохранить данные в браузере</div>}
-    <div className="viewport">
+    <div className={touch ? 'viewport touch-mode' : 'viewport'}>
       {document.fullscreenEnabled && <FullscreenButton />}
+      {touch && status === '' && !paused && !defeated &&
+        <TouchControls input={touch} onAction={(action, pressed) => touchAction.current?.(action, pressed)} />}
       <canvas tabIndex={0} ref={canvas} />
       {showHud && robot === 'Argus' && <ArgusHud ammo={ammo} active={paused === false && defeated === false} />}
       {status === '' && showHud && <DuelHud health={health} restart={() => restart.current?.()} />}

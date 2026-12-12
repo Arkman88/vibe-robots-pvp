@@ -748,7 +748,7 @@ test('browser checkpoint restores an unfinished fight and keeps settings after c
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const values = new Map()
   const storage = createGameStorage(2)
-  const settings = { sound: false, sensitivity: 1.4, musicVolume: 0, effectsVolume: .35 }
+  const settings = { sound: false, sensitivity: 1.4, touchSensitivity: 1.7, musicVolume: 0, effectsVolume: .35 }
   const pose = { x: 1, z: 3, yaw: 2.7 }
   const ammo = createArgusAmmo()
   const duel = createDuel(() => {}, 2)
@@ -776,7 +776,7 @@ test('browser checkpoint restores an unfinished fight and keeps settings after c
   })
   assert.equal(storage.load(), null)
   storage.saveSettings({ sound: false, sensitivity: 1.4 })
-  assert.deepEqual(storage.settings(), { ...settings, musicVolume: .5, effectsVolume: 1 })
+  assert.deepEqual(storage.settings(), { ...settings, touchSensitivity: 1, musicVolume: .5, effectsVolume: 1 })
   storage.saveSettings({ ...settings, effectsVolume: 1.5 })
   assert.deepEqual(storage.settings(), { ...settings, effectsVolume: 1 })
   assert.equal(storage.saveSettings(settings), true)
@@ -814,7 +814,7 @@ test('browser checkpoint restores an unfinished fight and keeps settings after c
   delete globalThis.localStorage
   assert.equal(storage.save(game), false)
   assert.equal(storage.load(), null)
-  assert.deepEqual(storage.settings(), { sound: true, sensitivity: 1, musicVolume: .5, effectsVolume: 1 })
+  assert.deepEqual(storage.settings(), { sound: true, sensitivity: 1, touchSensitivity: 1, musicVolume: .5, effectsVolume: 1 })
 })
 
 test('restoring an enemy moves its collision box before the first frame', t => {
@@ -909,4 +909,72 @@ test('enemy effects volume scales distance attenuation without compounding', t =
   volume = 0
   enemy.update(player, 0)
   assert.equal(gun.volume, 0)
+})
+
+test('touch Argus moves and aims during fire without pointer lock and dashes at full distance', async t => {
+  const { scene, animations } = await load('nvidra-argus/argus')
+  const { createTouchInput } = await import('../src/scene/createTouchInput.ts')
+  const touch = createTouchInput()
+  const target = new Vector3(0, 2, -10)
+  const camera = new PerspectiveCamera()
+  const sounds = []
+  const effects = {
+    firing: false, rockets: 0, reloads: 0,
+    burst() {
+      this.firing = true
+      return true
+    },
+    endBurst() { this.firing = false },
+    launch() { this.rockets++ },
+    reload() { this.reloads++ },
+    silence() { this.firing = false },
+    update() {},
+    dispose() {}
+  }
+
+  globalThis.window = new EventTarget()
+  globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: null })
+  const controller = createDroneController({
+    scene: new Scene(), robot: 'Argus', drone: scene, animations, effects, camera, touch,
+    canvas: new EventTarget(), steps: { paused: true }, onStep() {}, onWalk() {}, onActionSound: name => sounds.push(name)
+  })
+  const run = frames => {
+    for (let i = 0; i < frames; i++) {
+      controller.update(1 / 60, false)
+      controller.turnTowardsAim(target, 1 / 60)
+    }
+  }
+
+  t.after(() => {
+    controller.dispose()
+    delete globalThis.window
+    delete globalThis.document
+  })
+  touch.press(1, 'stick', 0, 0, 40)
+  touch.move(1, 20, 0)
+  controller.action('fire', true)
+  run(60)
+  assert.ok(effects.firing)
+  assert.ok(scene.position.x > 1 && scene.position.x < 1.8)
+  assert.ok(scene.getObjectByName('Chest').getWorldDirection(new Vector3()).z < -.9)
+  controller.action('fire', false)
+  assert.equal(effects.firing, false)
+  for (const action of ['rocket', 'reload']) {
+    controller.action(action, true)
+    controller.action(action, false)
+  }
+  assert.equal(effects.rockets, 1)
+  assert.equal(effects.reloads, 1)
+  const { x } = scene.position
+
+  controller.action('dash', true)
+  run(30)
+  assert.ok(Math.abs(scene.position.x - x - 5) < 1e-6)
+  touch.release(1)
+  controller.action('jump', true)
+  run(25)
+  assert.ok(sounds.includes('Jump'))
+  controller.action('fire', true)
+  controller.update(.01, true)
+  assert.equal(effects.firing, false)
 })
