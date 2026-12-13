@@ -101,6 +101,12 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
     return closest
   }
 
+  const sceneryHit = () => {
+    intersections.length = 0
+    raycaster.intersectObject(district, true, intersections)
+    return intersections[0]
+  }
+
   const trace = (destination: Vector3, normal: Vector3, launchPoint?: Vector3, attack: 'Bullet' | 'Pulse' | 'Laser' = weapon) => {
     const { ray } = raycaster
 
@@ -117,9 +123,7 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
       ray.origin.copy(aim.position)
       aim.getWorldDirection(ray.direction)
     }
-    intersections.length = 0
-    raycaster.intersectObject(district, true, intersections)
-    const [hit] = intersections
+    let hit = sceneryHit()
 
     // AI rockets already point at the target. Keep flying to the scenery if the player dodges.
     const target = (camera || launchPoint === undefined) && duel.over === false
@@ -139,10 +143,15 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
           }
         }
         trigger(armorHit)
-      } else if ('id' in target) {
+        return true
+      }
+      if ('id' in target) {
         target.incomingRocket?.(launchPoint.distanceTo(destination) / FLIGHT_SPEED)
       }
-      return launchPoint === undefined
+      // Contact sets the launch direction. Only scenery or maximum range ends a missed shot.
+      ray.origin.copy(launchPoint)
+      ray.direction.subVectors(destination, launchPoint).normalize()
+      hit = sceneryHit()
     }
     if (hit?.face) {
       normal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld)

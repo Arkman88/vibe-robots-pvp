@@ -1697,3 +1697,37 @@ for (const robot of ['Scout', 'Assault']) {
     assert.ok(Math.abs(scene.position.y) < 1e-8)
   })
 }
+
+for (const covered of [false, true]) {
+  test(`rocket follows its straight path as the target retreats (cover: ${covered})`, t => {
+    const map = new Object3D()
+    const { duel, enemy, scene } = setup(t, map)
+    const { hitbox } = enemy
+    const step = new Vector3(0, 0, -.1)
+    const effects = createArgusEffects({
+      scene, sensor: new Object3D(), aim: new PerspectiveCamera(), district: map,
+      duel, targets: [enemy], ammo: createArgusAmmo(), damage: duel.hitEnemy,
+      audible: () => false, play() {}
+    })
+
+    t.after(() => {
+      effects.dispose()
+      enemy.dispose()
+    })
+    hitbox.min.set(-1, -1, -11)
+    hitbox.max.set(1, 1, -10)
+    if (covered) {
+      const wall = new Mesh(new BoxGeometry(5, 5, .2), new MeshBasicMaterial())
+
+      wall.position.z = -11.5
+      map.add(wall)
+      map.updateMatrixWorld()
+    }
+    effects.launch()
+    for (let frame = 0; frame < 60; frame++) {
+      hitbox.translate(step)
+      effects.update(1 / 60)
+    }
+    assert.equal(duel.enemyHp(0), covered ? 500 : 478)
+  })
+}
