@@ -23,28 +23,32 @@ class Visits:
         return len(self.visitors) if self.visitors or self.total == 0 else '—'
 
 
-def summarize(lines):
-    daily = defaultdict(lambda: defaultdict(Visits))
-    totals = defaultdict(Visits)
-
+def visit_events(lines):
     for line in lines:
         try:
             row = json.loads(line)
             event = EVENTS.get(row['status'])
             if event:
-                day = datetime.fromtimestamp(row['ts'], MOSCOW).date()
+                moment = datetime.fromtimestamp(row['ts'], MOSCOW)
                 headers = row.get('resp_headers', {})
                 ids = headers.get('X-Visitor') if isinstance(headers, dict) else None
                 visitor = ids[0] if isinstance(ids, list) and len(ids) == 1 else None
                 valid = isinstance(visitor, str) and re.fullmatch('[a-f0-9]{32}', visitor)
 
-                for counts in (daily[day][event], totals[event]):
-                    counts.total += 1
-                    if valid:
-                        counts.visitors.add(visitor)
+                yield moment, event, visitor if valid else None, row['ts']
         except (ValueError, KeyError, TypeError, OverflowError, OSError):
             print('Пропущена повреждённая запись', file=sys.stderr)
 
+
+def summarize(lines):
+    daily = defaultdict(lambda: defaultdict(Visits))
+    totals = defaultdict(Visits)
+
+    for moment, event, visitor, _ in visit_events(lines):
+        for counts in (daily[moment.date()][event], totals[event]):
+            counts.total += 1
+            if visitor:
+                counts.visitors.add(visitor)
     return daily, totals
 
 

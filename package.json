@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "imports": {
+    "#activity": "./server/recordActivity.ts",
     "#link-profile": "./server/linkProfile.ts",
     "#profile-limits": "./server/profileLimits.ts",
     "#robot-profile": "./src/storage/robotProfile.ts"

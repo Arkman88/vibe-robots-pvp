@@ -16,6 +16,7 @@ export type Settings = {
   effectsVolume: number
 }
 export type SaveGame = {
+  matchId?: string
   difficulty?: Difficulty
   health: Health
   player: Pose

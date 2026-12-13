@@ -1,4 +1,4 @@
-@profiles path /api/profile /api/profile/link
+@profiles path /api/profile /api/profile/link /api/profile/activity
 handle @profiles {
     reverse_proxy 127.0.0.1:18642 {
         header_up X-Profile-Address {remote_host}

@@ -6,6 +6,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
+import { createActivity } from '../analytics/createActivity'
 import { recordVisit } from '../analytics/recordVisit'
 import { createCombatModules } from '../combat/createCombatModules'
 import { createModuleEffects } from '../effects/createModuleEffects'
@@ -128,6 +129,15 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
   const music = useRef<HTMLAudioElement>(null)
   const [soundError, setSoundError] = useState(false)
   const [status, setStatus] = useState('Загрузка модели…')
+
+  const [activity] = useState(createActivity)
+  const watching = synced && status === '' && blocked === false
+
+  useEffect(() => {
+    if (watching) {
+      return activity.watch()
+    }
+  }, [activity, watching])
 
   const entryRecorded = useRef(false)
 
@@ -413,6 +423,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
           const save = () => {
             if (savingSkirmish) {
               const game = duel.over ? null : {
+                matchId: activity.matchId,
                 difficulty,
                 player: { x: player.position.x, z: player.position.z, yaw: 2 * Math.atan2(player.quaternion.y, player.quaternion.w) },
                 enemies: squad.members.map(({ model: { position, quaternion } }) => ({
@@ -552,6 +563,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
               squad.update(player.position, 0)
             }
             controller = bindPlayer()
+            activity.start(Boolean(attempt), saved?.matchId)
             savingSkirmish = attempt === undefined
             save()
             follow(player.position)
@@ -609,6 +621,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
                 touch.yawDelta = 0
                 touch.pitchDelta = 0
               }
+              activity.advance(delta)
               feedback.update(delta)
               modules.update(delta)
               if (attempt) {
@@ -677,6 +690,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
               const performance = { seconds: Math.max(.001, elapsed), mastered }
               const report = !retry && attempt && { id: attempt, victory, mission, performance }
 
+              activity.finish(victory)
               if (report) {
                 career.finish(report.id, victory, performance)
               }

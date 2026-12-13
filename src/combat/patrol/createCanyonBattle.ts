@@ -85,6 +85,8 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, difficulty 
     unit.repairTarget = -1
     unit.yaw = Math.PI
   }
+  const firingRange = ({ role, stats }: typeof targets[number], covered: boolean) =>
+    covered && role === 'scout' ? 18 : stats.reach
   const advance = (unit: typeof targets[number], destination: Vector3, delta: number, pace = 1) => {
     const { position, waypoint, stats } = unit
 
@@ -195,8 +197,8 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, difficulty 
             }
           } else if (!squad.alert) {
             const detected = members.some(unit => unit.deployed && unit.ready && unit.hp > 0 &&
-              unit.position.distanceToSquared(player) <= (unit.role === 'sniper' ? 27 : 15) ** 2 &&
-              bounds.clearPath(unit.position, player))
+              (unit.hammer || (unit.position.distanceToSquared(player) <= (unit.role === 'sniper' ? 27 : 15) ** 2 &&
+                bounds.clearPath(unit.position, player))))
 
             if (detected) {
               alertGroup(squad)
@@ -247,7 +249,9 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, difficulty 
                     }
                   }
                 } else {
-                  if (guardian?.shield?.active && guardian !== unit) {
+                  const covered = guardian?.shield?.active === true
+
+                  if (covered && guardian !== unit) {
                     const side = guardian.home.x - home.x
                     const depth = home.z - guardian.home.z
                     const { yaw } = guardian
@@ -271,7 +275,7 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, difficulty 
                     const ally = role === 'support' && members.find(other => other !== unit && other.hp > 0 &&
                       other.hp < other.stats.hp && other.position.distanceToSquared(position) < 16 ** 2 && bounds.clearPath(position, other.position))
 
-                    if (ally || (visible && distance <= stats.reach)) {
+                    if (ally || (visible && distance <= firingRange(unit, covered))) {
                       let delay = 0
 
                       unit.repairTarget = ally ? ally.id : -1
@@ -280,7 +284,7 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, difficulty 
                       // Leave room to dodge when several sentries have a clear shot.
                       for (const other of members) {
                         if (other !== unit && other.ready && other.hp > 0 &&
-                            other.position.distanceToSquared(player) <= other.stats.reach ** 2 &&
+                            other.position.distanceToSquared(player) <= firingRange(other, covered) ** 2 &&
                             bounds.clearPath(other.position, player)) {
                           delay += .65
                         }

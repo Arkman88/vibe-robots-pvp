@@ -326,6 +326,29 @@ const duelHammer = hp => {
   return { battle, boss }
 }
 
+test('Hammer pursues the player at the captured gates even after respawn', () => {
+  const { battle, boss } = duelHammer(3500)
+  const player = at(0, 220)
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    for (let frame = 0; frame < 60; frame++) {
+      battle.update(player, 1 / 60)
+    }
+    assert.ok(boss.position.z < 249)
+    battle.respawn(false)
+  }
+})
+
+test('both scouts fire through the active field beyond normal scout range', () => {
+  const { battle, advance } = setup()
+  const [guardian, left, right] = battle.groups[4].members
+
+  advance(at(0, 197), 140)
+  assert.ok(guardian.shield.active)
+  assert.equal(guardian.shield.energy, 400)
+  assert.equal(battle.hp, 1000 - left.stats.damage - right.stats.damage)
+})
+
 test('Hammer phase thresholds, opening shot and full reset', () => {
   const { battle, boss } = duelHammer(3500)
   const player = at(0, 238)

@@ -3,7 +3,24 @@ const button = form.querySelector('button')
 const message = form.querySelector('[role=alert]')
 const { username, password } = form.elements
 
-const showReport = async () => {
+let view = 'overview'
+let period = '7'
+let loading = false
+
+const updatePanels = main => {
+  for (const control of main.querySelectorAll('[data-view],[data-period]')) {
+    const { dataset } = control
+
+    control.setAttribute('aria-pressed', String(dataset.view === view || dataset.period === period))
+  }
+  for (const panel of main.querySelectorAll('[data-tab]')) {
+    const { dataset } = panel
+
+    panel.hidden = dataset.tab !== view || dataset.days !== period
+  }
+}
+
+const loadReport = async () => {
   const response = await fetch('/admin/report', { redirect: 'error' })
 
   if (response.ok) {
@@ -12,6 +29,20 @@ const showReport = async () => {
     const refresh = report.querySelector('[data-refresh]')
     const logout = report.querySelector('nav a:last-child')
     const style = report.querySelector('style')
+    const main = report.querySelector('main')
+    const previous = document.querySelector('[data-tab]:not([hidden]) ol')
+    const { scrollTop = 0 } = previous ?? {}
+
+    main.addEventListener('click', ({ target }) => {
+      const control = target.closest('[data-view],[data-period]')
+
+      if (control) {
+        view = control.dataset.view ?? view
+        period = control.dataset.period ?? period
+        updatePanels(main)
+      }
+    })
+    updatePanels(main)
 
     logout.addEventListener('click', async event => {
       event.preventDefault()
@@ -40,12 +71,18 @@ const showReport = async () => {
     document.querySelector('#report-style')?.remove()
     document.head.append(style)
     document.title = report.title
-    document.body.replaceChildren(report.querySelector('main'))
+    document.body.replaceChildren(main)
+    const list = main.querySelector('[data-tab]:not([hidden]) ol')
+
+    if (list) {
+      list.scrollTop = scrollTop
+    }
     password.value = ''
     return
   }
 
   if (response.status === 401) {
+    document.querySelector('#report-style')?.remove()
     document.body.replaceChildren(form)
     document.title = 'Вход в статистику · Vibe Robots'
     message.textContent = ''
@@ -54,6 +91,29 @@ const showReport = async () => {
 
   throw new Error('Report unavailable')
 }
+
+const showReport = async () => {
+  if (loading === false) {
+    loading = true
+    try {
+      await loadReport()
+    } finally {
+      loading = false
+    }
+  }
+}
+
+setInterval(() => {
+  if (document.visibilityState === 'visible' && document.querySelector('[data-refresh]')) {
+    showReport().catch(() => {
+      const refresh = document.querySelector('[data-refresh]')
+
+      if (refresh) {
+        refresh.textContent = 'Повторить обновление'
+      }
+    })
+  }
+}, 60000)
 
 form.addEventListener('submit', async event => {
   event.preventDefault()

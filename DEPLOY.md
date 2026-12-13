@@ -166,7 +166,7 @@ ssh root@193.233.221.8 'zcat -f /var/log/caddy/visits*.log*' | python3 scripts/v
 
 Отчёт за доступные журналы показывает дни по Москве и итог. Нужен Python 3.9+ с базой часовых поясов. В столбце «Сайт» учитывается каждая загрузка страницы с запуском приложения, включая обновление. В «Игре» учитывается каждый успешный вход после «Играть», когда доступна сцена в разрешённой ориентации. Возврат на сайт без перезагрузки не добавляет просмотр. Повторный вход с сайта добавляет вход в игру. Пауза и смена боёв не учитываются.
 
-Браузер сохраняет случайный идентификатор в localStorage под ключом vibe-robots-pvp.visitor.v1. Отчёт считает разные идентификаторы отдельно по каждому событию за календарный период по Москве. Без идентификатора событие попадает только в общую сумму. Очистка хранилища или другой браузер дают новый идентификатор. Блокировка запросов и сетевые ошибки могут уменьшить показатели, автоматические запросы могут их увеличить. При ротации удаляются старые архивы. Для длительной истории сохраняй отчёты отдельно.
+Браузер сохраняет случайный идентификатор в localStorage под ключом vibe-robots-pvp.visitor.v1. Отчёт считает разные идентификаторы отдельно по каждому событию за календарный период по Москве. Без идентификатора событие попадает только в общую сумму. Очистка хранилища или другой браузер дают новый идентификатор. Блокировка запросов и сетевые ошибки могут уменьшить показатели, автоматические запросы могут их увеличить. При ротации удаляются старые архивы. Импортированная история остаётся в PostgreSQL после удаления журналов.
 
 ## 6. Закрытый отчёт
 
@@ -192,7 +192,15 @@ sudo systemctl enable --now vibe-admin.timer
 sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
 ```
 
-Раз в минуту сервис от пользователя caddy читает журналы, включая gzip-архивы, и атомарно заменяет /var/lib/vibe-admin/report.html. Если время отчёта перестало меняться, проверь `systemctl status vibe-admin.timer` и `journalctl -u vibe-admin.service -n 20`. В дни до начала сбора и при отсутствии записей отображаются нули.
+Для генератора нужен psql. На новой машине сначала создай базу и роль API по разделу 7. Для системного пользователя caddy нужна отдельная одноимённая роль PostgreSQL с локальной аутентификацией peer. Создай её один раз командой `sudo -u postgres createuser caddy`. Из корня релиза API примени схему и права.
+
+```sh
+sudo -u postgres psql -X -v ON_ERROR_STOP=1 -1 -d vibe_profiles -f server/schema.sql -f server/deploy/analytics.sql
+```
+
+Раз в минуту vibe-admin.service от пользователя caddy читает visits*.log* вместе с gzip-архивами. scripts/adminReport.py загружает события в PostgreSQL через COPY и INSERT ON CONFLICT. Ключ включает время, тип, ID браузера и порядковый номер совпадающей записи. Повторный импорт и ротация не увеличивают счётчики. scripts/admin/report.sql агрегирует данные, scripts/admin/dashboard.py формирует закрытый /var/lib/vibe-admin/report.html с атомарной заменой. Если время отчёта перестало меняться, проверь `systemctl status vibe-admin.timer` и `journalctl -u vibe-admin.service -n 20`. При росте журналов оцени время повторного чтения и агрегации.
+
+На открытой странице данные обновляются раз в минуту с сохранением вкладки и периода. Сегодня показаны часы, за 7 и 30 дней и за всё время — даты по Москве. Пустые интервалы пропускаются. Конверсия считается по пересечению ID браузеров сайта и игры за выбранный период. Онлайн учитывает профили с сигналом за последние 90 секунд на момент отчёта. Клиент отправляет сигнал каждые 30 секунд при видимой игре, при смене видимости и выходе. Вернувшиеся открыли игру в день после даты создания профиля или позже. Среднее время боя считается по открытиям игры, включая нулевые сессии. Сессии и матчи относятся к моменту начала. Быстрый бой сохраняет matchId, возрождение на контрольной точке начинает новую попытку. События /api/profile/activity принимаются с действующей cookie. Это клиентская статистика без гарантии доставки и серверной проверки исхода.
 
 ## 7. Гостевые профили
 
@@ -217,7 +225,7 @@ pg_ctl -D .tmp/profile-db -l .tmp/profile-db/server.log -o "-k $PWD/.tmp/profile
 export PGHOST="$PWD/.tmp/profile-db"
 createdb vibe_profiles
 psql -d vibe_profiles -v ON_ERROR_STOP=1 -f server/schema.sql
-psql -d vibe_profiles -v ON_ERROR_STOP=1 -c 'CREATE ROLE vibe_api LOGIN; REVOKE CREATE ON SCHEMA public FROM PUBLIC; GRANT SELECT, INSERT, UPDATE ON players TO vibe_api; GRANT SELECT, INSERT, DELETE, UPDATE(link_hash,link_until) ON guest_sessions TO vibe_api;'
+psql -d vibe_profiles -v ON_ERROR_STOP=1 -c 'CREATE ROLE vibe_api LOGIN; REVOKE CREATE ON SCHEMA public FROM PUBLIC; GRANT SELECT, INSERT, UPDATE ON players TO vibe_api; GRANT SELECT, INSERT, DELETE, UPDATE(link_hash,link_until) ON guest_sessions TO vibe_api; GRANT SELECT, INSERT, UPDATE ON play_sessions, matches, match_players TO vibe_api;'
 ```
 
 Интеграционный тест создаёт случайную схему в локальной базе и удаляет её после прогона. Запускай от владельца базы.

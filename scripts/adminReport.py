@@ -1,10 +1,15 @@
 import gzip
+import json
+import subprocess
 import sys
-from datetime import datetime, timedelta
+from collections import Counter
+from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from visits import MOSCOW, Visits, summarize
+from visits import MOSCOW, visit_events
+from admin.dashboard import render
 
 
 def entries(directory):
@@ -15,54 +20,28 @@ def entries(directory):
             yield from stream
 
 
-def card(title, summary):
-    site = summary['site']
-    game = summary['game']
+def import_rows(lines):
+    counts = Counter()
 
-    return (f'<article>{title}<div><span>Все</span><b>{site.total}</b><strong>{game.total}</strong></div>'
-            f'<div><span>Уникальные</span><b>{site.unique}</b><strong>{game.unique}</strong></div></article>')
-
-
-def render(lines, now):
-    daily, totals = summarize(lines)
-    today = now.date()
-    days = [today - timedelta(days=index) for index in range(30)]
-    periods = [('Сегодня', 1), ('7 дней', 7), ('30 дней', 30)]
-    cards = []
-    rows = []
-    template = Path(__file__).with_name('admin').joinpath('report.html').read_text(encoding='utf-8')
-
-    for title, length in periods:
-        summary = {'site': Visits(), 'game': Visits()}
-
-        for day in days[:length]:
-            for event, combined in summary.items():
-                counts = daily[day][event]
-
-                combined.total += counts.total
-                combined.visitors.update(counts.visitors)
-
-        cards.append(card(title, summary))
-
-    cards.append(card('Весь журнал', totals))
-    peak = max(1, *(daily[day][event].total for day in days for event in ('site', 'game')))
-
-    for day in days:
-        site = daily[day]['site']
-        game = daily[day]['game']
-
-        rows.append(f'<tr><th scope="row">{day:%d.%m.%y}</th>'
-                    f'<td>{site.total}</td><td>{site.unique}</td>'
-                    f'<td>{game.total}</td><td>{game.unique}</td>'
-                    f'<td aria-hidden="true"><i style="width:{site.total / peak:.2%}"></i>'
-                    f'<i style="width:{game.total / peak:.2%}"></i></td></tr>')
-
-    return template.format(updated=now.strftime('%d.%m.%Y в %H:%M'), cards=''.join(cards),
-                           rows=''.join(rows))
+    for moment, event, visitor, timestamp in visit_events(lines):
+        key = f'{timestamp}|{event}|{visitor}'
+        counts[key] += 1
+        digest = sha256(f'{key}|{counts[key]}'.encode()).hexdigest()
+        yield f"{digest},{moment.isoformat()},{event},{visitor or ''}\n"
 
 
 def publish(directory, target):
-    html = render(entries(directory), datetime.now(MOSCOW))
+    query = Path(__file__).with_name('admin').joinpath('report.sql').read_text(encoding='utf-8')
+    script = """BEGIN;
+CREATE TEMP TABLE incoming (LIKE visits) ON COMMIT DROP;
+COPY incoming FROM STDIN WITH (FORMAT csv);
+""" + ''.join(import_rows(entries(directory))) + """\\.
+INSERT INTO visits SELECT * FROM incoming ON CONFLICT DO NOTHING;
+COMMIT;
+""" + query
+    data = subprocess.check_output(['psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-d', 'vibe_profiles'],
+                                   input=script, encoding='utf-8', timeout=45)
+    html = render(json.loads(data), datetime.now(MOSCOW))
 
     with NamedTemporaryFile('w', dir=target.parent, delete=False, encoding='utf-8') as output:
         output.write(html)

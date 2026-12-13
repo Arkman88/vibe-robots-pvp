@@ -19,36 +19,28 @@ test('visit report groups accepted entries by Moscow day across rotated logs', (
   ])
 })
 
-test('admin report includes today and the six preceding Moscow dates in the week', () => {
-  const result = execFileSync('python3', ['-B', '-c', `
-from datetime import datetime, timedelta
+test('admin imports only valid events and hides empty dates in every tab', () => {
+  execFileSync('python3', ['-B', '-c', `
+from datetime import datetime
 from json import dumps
 from sys import path
 path.insert(0, 'scripts')
-from adminReport import render, MOSCOW
+from adminReport import import_rows, render, MOSCOW
 
 now = datetime(2026, 12, 13, 0, 1, tzinfo=MOSCOW)
-lines = [dumps(dict(status=status, ts=(now - timedelta(days=age)).timestamp()))
-         for age, status in [(0, 204), (6, 202), (7, 204), (29, 202), (30, 204)]]
-html = render(lines, now)
-assert 'Сегодня<div><span>Все</span><b>1</b><strong>0</strong>' in html
-assert '7 дней<div><span>Все</span><b>1</b><strong>1</strong>' in html
-assert '30 дней<div><span>Все</span><b>2</b><strong>2</strong>' in html
-assert '13.12.26' in html and '13.11.26' not in html
-assert 'Уникальные</span><b>—</b><strong>—</strong>' in html
-events = [(0, 204, 'a'), (0, 204, 'a'), (1, 204, 'a'), (1, 202, 'a'),
-          (1, 202, 'b'), (7, 204, 'b'), (7, 202, 'b'), (1, 204, 'x')]
-identified = [dumps(dict(status=status, ts=(now - timedelta(days=age)).timestamp(),
-                         resp_headers={'X-Visitor': [letter * 32]})) for age, status, letter in events]
-cards = render(identified, now).split('<article>')
-assert 'Уникальные</span><b>1</b><strong>0</strong>' in cards[1]
-assert 'Уникальные</span><b>1</b><strong>2</strong>' in cards[2]
-assert 'Уникальные</span><b>2</b><strong>2</strong>' in cards[3]
-assert 'a' * 32 not in ''.join(cards)
-print('ok')
-`], { encoding: 'utf8' })
-
-  deepEqual(result.trim(), 'ok')
+entry = dumps(dict(status=204, ts=now.timestamp(),resp_headers={'X-Visitor':['a'*32]}))
+lines = [entry, entry, dumps(dict(status=403, ts=now.timestamp()))]
+rows = list(import_rows(lines))
+assert len(rows)==2 and rows[0]!=rows[1] and rows==list(import_rows(lines))
+assert 'site,'+'a'*32 in rows[0]
+counts = dict(days=7, site=3, game=1, browsers=2, visitors=2, launches=1, active=0,created=0,quick=0,campaign=0)
+stats = [dict(counts, bucket=None), dict(counts, bucket=now.isoformat())]
+html = render(dict(online=0,total=0,stats=stats),now)
+assert '13.12.26' in html and '12.12.26' not in html
+assert '50%' in html and '1 из 2' in html
+assert html.count('data-tab=')==12 and html.count('<li>')==1
+assert 'a'*32 not in html and 'Боев за период нет' in html
+`])
 })
 
 test('admin session survives reload, rotates on login and expires or ends on logout', () => {

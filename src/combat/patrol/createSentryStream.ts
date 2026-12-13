@@ -131,7 +131,7 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
         }
         model.position.copy(position)
         model.rotation.y = yaw
-        model.visible = hp > 0 && distance <= 48 ** 2
+        model.visible = unit.deployed && hp > 0 && distance <= 48 ** 2
         if (model.visible) {
           elapsed += delta
           if (shield || distance < 24 ** 2 || elapsed >= .1) {
@@ -165,9 +165,7 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
         if (!tag.hidden) {
           const warning = charge > 0 ? repairing ? 'Ремонт' : hammer?.warning ?? 'Уходи!' : ''
           const energy = shield?.active ? ' · Щит ' + shield.energy + '/' + SHIELD_ENERGY : ''
-          const text = unit.deployed
-            ? stats.name + ' ' + hp + energy + ' ' + warning
-            : stats.name + ' · Захвати все точки'
+          const text = stats.name + ' ' + hp + energy + ' ' + warning
 
           tag.style.left = (point.x + 1) * 50 + '%'
           tag.style.top = (1 - point.y) * 50 + '%'

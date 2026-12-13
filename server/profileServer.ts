@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { Pool } from 'pg'
 
+import { recordActivity } from '#activity'
 import { linkProfile } from '#link-profile'
 import { allowProfileRequest } from '#profile-limits'
 import { parseProfile, type RobotProfile } from '#robot-profile'
@@ -24,11 +25,12 @@ const synchronize = async (request: IncomingMessage, response: ServerResponse) =
   const { headers, method, url } = request
   const token = headers.cookie?.match(/(?:^|;\s*)vibe_guest=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1]
   const address = String(headers['x-profile-address'] ?? request.socket.remoteAddress)
+  const activity = url === '/api/profile/activity' && method === 'POST'
   const linking = url === '/api/profile/link' && method === 'POST'
   const editing = method === 'PUT'
   const length = Number(headers['content-length'])
 
-  if ((linking || (url === '/api/profile' && (method === 'POST' || editing))) && headers.origin === ORIGIN &&
+  if ((activity || linking || (url === '/api/profile' && (method === 'POST' || editing))) && headers.origin === ORIGIN &&
     headers['content-type'] === 'application/json' && length > 0 && length <= 1024) {
     if (allowProfileRequest(address, 'requests')) {
       return processProfile(request, response, token, linking, editing, address)
@@ -54,6 +56,12 @@ const processProfile = async (request: IncomingMessage, response: ServerResponse
 
   const session = token ? createHash('sha256').update(token).digest() : undefined
   const profile = parseProfile(input)
+
+  if (request.url === '/api/profile/activity') {
+    const accepted = session && await recordActivity(pool, session, input)
+
+    return reply(response, accepted ? 200 : 400)
+  }
 
   if (linking) {
     if (allowProfileRequest(address, 'links')) {
