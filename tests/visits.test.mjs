@@ -50,3 +50,22 @@ print('ok')
 
   deepEqual(result.trim(), 'ok')
 })
+
+test('admin session survives reload, rotates on login and expires or ends on logout', () => {
+  execFileSync('python3', ['-B', '-c', `
+from scripts.admin.sessions import Sessions, TTL_SECONDS
+sessions = Sessions()
+first = sessions.start('', 1)
+assert sessions.active(first, 2)
+assert sessions.active(first, 3)
+second = sessions.start(first, 4)
+assert not sessions.active(first, 5)
+assert sessions.active(second, 5)
+other = sessions.start('', 6)
+sessions.end(second)
+assert not sessions.active(second, 7)
+assert sessions.active(other, 7)
+assert not sessions.active(other, 6 + TTL_SECONDS)
+assert not sessions.active('', 8)
+`])
+})

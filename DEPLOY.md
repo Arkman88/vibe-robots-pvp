@@ -170,7 +170,7 @@ ssh root@193.233.221.8 'zcat -f /var/log/caddy/visits*.log*' | python3 scripts/v
 
 ## 6. Закрытый отчёт
 
-На [странице статистики](https://viberobots.ru/admin) используется HTTP Basic Auth поверх HTTPS. Логин `admin`. На Mac владельца пароль можно скопировать командой `tr -d '\n' < ~/.viberobots-admin-password | pbcopy`. Файл хранится за пределами репозитория с правами 600. Форма /admin требует JavaScript и отправляет заголовок авторизации только на /admin/report. «Обновить» запрашивает свежий отчёт. «Выйти» или перезагрузка страницы возвращают к форме. На чужом компьютере используй приватное окно и закрой его после просмотра.
+На [странице статистики](https://viberobots.ru/admin) используется HTTP Basic Auth поверх HTTPS. Логин `admin`. На Mac владельца пароль можно скопировать командой `tr -d '\n' < ~/.viberobots-admin-password | pbcopy`. Файл хранится за пределами репозитория с правами 600. Форма /admin отправляет пароль через Basic Auth только при POST /admin/session. После входа Caddy проверяет доступ к /admin/report через локальный Unix-сокет сервиса vibe-sessions. Сессионная cookie Secure, HttpOnly, SameSite=Strict действует на пути /admin. Перезагрузка сохраняет вход. «Выйти» отправляет POST /admin/logout. Сессии живут в памяти сервиса до 12 часов. При смене пароля выполни `sudo systemctl restart vibe-sessions.service` для завершения всех сессий. На чужом компьютере используй приватное окно и закрой его после просмотра.
 
 Серверные файлы устанавливаются отдельно от публикации dist. Для обновления генератора из корня проекта на Mac выполни
 
@@ -183,8 +183,10 @@ COPYFILE_DISABLE=1 tar -C scripts -czf - visits.py adminReport.py admin | ssh ro
 На сервере после установки файлов выполни
 
 ```sh
-sudo install -m 644 /opt/vibe-admin/admin/vibe-admin.* /etc/systemd/system/
+sudo install -m 644 /opt/vibe-admin/admin/vibe-admin.* /opt/vibe-admin/admin/vibe-sessions.service /etc/systemd/system/
 sudo systemctl daemon-reload
+sudo systemctl enable --now vibe-sessions.service
+# При обновлении sessions.py перезапусти vibe-sessions.service
 sudo systemctl start vibe-admin.service
 sudo systemctl enable --now vibe-admin.timer
 sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy

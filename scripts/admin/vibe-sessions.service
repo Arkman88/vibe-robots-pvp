@@ -1,0 +1,18 @@
+[Unit]
+Description=Vibe Robots admin sessions
+
+[Service]
+User=caddy
+RuntimeDirectory=vibe-sessions
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -B /opt/vibe-admin/admin/sessions.py
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateNetwork=true
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

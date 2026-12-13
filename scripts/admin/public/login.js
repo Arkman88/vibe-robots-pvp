@@ -3,24 +3,35 @@ const button = form.querySelector('button')
 const message = form.querySelector('[role=alert]')
 const { username, password } = form.elements
 
-const showReport = async authorization => {
-  const response = await fetch('/admin/report', {
-    credentials: 'omit',
-    redirect: 'error',
-    headers: { Authorization: authorization }
-  })
+const showReport = async () => {
+  const response = await fetch('/admin/report', { redirect: 'error' })
 
   if (response.ok) {
     const html = await response.text()
     const report = new DOMParser().parseFromString(html, 'text/html')
     const refresh = report.querySelector('[data-refresh]')
+    const logout = report.querySelector('nav a:last-child')
     const style = report.querySelector('style')
 
+    logout.addEventListener('click', async event => {
+      event.preventDefault()
+      try {
+        const result = await fetch('/admin/logout', { method: 'POST', redirect: 'error' })
+
+        if (result.ok) {
+          location.replace('/admin')
+          return
+        }
+      } catch {
+        // Keep the report open so the user can retry ending the session.
+      }
+      logout.textContent = 'Повторить выход'
+    })
     refresh.addEventListener('click', async event => {
       event.preventDefault()
       refresh.textContent = 'Загрузка…'
       try {
-        await showReport(authorization)
+        await showReport()
       } catch {
         refresh.textContent = 'Повторить'
       }
@@ -36,8 +47,8 @@ const showReport = async authorization => {
 
   if (response.status === 401) {
     document.body.replaceChildren(form)
-    message.textContent = 'Неверный логин или пароль. Попробуйте ещё раз.'
-    password.select()
+    document.title = 'Вход в статистику · Vibe Robots'
+    message.textContent = ''
     return
   }
 
@@ -53,7 +64,24 @@ form.addEventListener('submit', async event => {
     const secret = password.value.trim()
 
     if (/^[\x20-\x7e]+$/.test(login + secret)) {
-      await showReport('Basic ' + btoa(login + ':' + secret))
+      const response = await fetch('/admin/session', {
+        method: 'POST',
+        redirect: 'error',
+        headers: { Authorization: 'Basic ' + btoa(login + ':' + secret) }
+      })
+
+      if (response.ok) {
+        password.value = ''
+        await showReport()
+        if (form.isConnected) {
+          message.textContent = 'Не удалось сохранить вход. Разрешите cookie для сайта.'
+        }
+      } else if (response.status === 401) {
+        message.textContent = 'Неверный логин или пароль.'
+        password.select()
+      } else {
+        message.textContent = 'Сейчас вход недоступен. Повторите позже.'
+      }
     } else {
       message.textContent = 'Проверьте раскладку клавиатуры.'
     }
@@ -69,5 +97,11 @@ window.addEventListener('pageshow', ({ persisted }) => {
     location.reload()
   }
 })
-message.textContent = ''
-button.disabled = false
+message.textContent = 'Проверяем сессию…'
+try {
+  await showReport()
+} catch {
+  message.textContent = 'Не удалось проверить сессию. Обновите страницу.'
+} finally {
+  button.disabled = false
+}
