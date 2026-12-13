@@ -37,3 +37,6 @@ footer input[type=range] { flex: 1; min-width: 100px; accent-color: #bcfa7b; }
   .canyon-touch button { padding: 6px; font-size: 11px; }
   .canyon-touch button:first-child { width: 64px; height: 64px; }
 }
+.module-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.module-tools select { min-width: 0; width: 11rem; flex: 1 1 8rem; }
+.module-tools button { color: #bcfa7b; }

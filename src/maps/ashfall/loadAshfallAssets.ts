@@ -65,6 +65,7 @@ export const loadAshfallAssets = async (loader: GLTFLoader) => {
         })
       }
     }
+    wreck.scene.animations = wreck.animations
     const roster = [assault, scout, {
       robot: 'Argus', model: model.scene, animations: model.animations, wreck: wreck.scene
     }] as const

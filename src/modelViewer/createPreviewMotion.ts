@@ -5,17 +5,25 @@ import {
 import { type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 
 import { ROBOT_ASSETS } from '../robots/robotCatalog'
+import { createArgusSalvo } from './createArgusSalvo'
 import { createClipMotion, type clipModes } from './createClipMotion'
 import { createPreviewSalvo } from './createPreviewSalvo'
+import { createVolley } from './createVolley'
 import { type PreviewModel } from './previewModels'
 
 export const modes = ['Авто', 'Ходьба', 'Стрельба', 'Ходьба с огнём', 'Попадание', 'Ожидание'] as const
+export const argusModes = [...modes, 'Ракетный залп'] as const
 export const hammerModes = [...modes, 'Плечевые пулемёты', 'Оглушающий удар'] as const
 export type Mode = typeof hammerModes[number] | (typeof clipModes)[keyof typeof clipModes][number]
-type Phase = Exclude<typeof hammerModes[number], 'Авто'>
+type Phase = Exclude<typeof hammerModes[number] | typeof argusModes[number], 'Авто'>
 
 const sequence: readonly [Phase, number][] = [
   ['Ходьба', 2], ['Ходьба с огнём', 3], ['Стрельба', 2], ['Попадание', 1], ['Ожидание', 2]
+]
+
+const argusSequence: readonly [Phase, number][] = [
+  ['Ходьба', 2], ['Ходьба с огнём', 2], ['Стрельба', 1.5], ['Ракетный залп', 2.5],
+  ['Попадание', 1], ['Ожидание', 1]
 ]
 
 const hammerSequence: readonly [Phase, number][] = [
@@ -39,12 +47,13 @@ export const createPreviewMotion = (
     throw new Error('Нет анимации ' + name)
   }
 
-  if (profile.routine && profile.routine !== 'hammer') {
+  if (profile.routine && profile.routine !== 'hammer' && profile.routine !== 'argus') {
     return createClipMotion(mixer, clip, metersPerCycle, profile.routine)
   }
 
   const hammer = profile.routine === 'hammer'
-  const timeline = hammer ? hammerSequence : sequence
+  const argus = profile.routine === 'argus'
+  const timeline = argus ? argusSequence : hammer ? hammerSequence : sequence
   const cycleSeconds = timeline.reduce((total, [, seconds]) => total + seconds, 0)
   const burst = hammer ? mixer.clipAction(clip('Burst')) : undefined
   const stomp = hammer ? mixer.clipAction(clip('Stomp')) : undefined
@@ -58,6 +67,7 @@ export const createPreviewMotion = (
   const tracks = attack.tracks.filter(({ name }) => recoilTracks.includes(name)).map(track => track.clone())
   const recoil = new AnimationClip('PreviewRecoil', attack.duration, tracks)
   const shot = mixer.clipAction(AnimationUtils.makeClipAdditive(recoil, 0, idle.getClip())).setLoop(LoopOnce, 1)
+  const volley = profile.volley && createVolley(profile.volley, mixer, attack, idle.getClip(), recoilTracks)
   const speed = metersPerCycle / walk.getClip().duration
   const geometry = new IcosahedronGeometry(1)
   const material = new MeshBasicMaterial({ color: 0xffdb77, toneMapped: false })
@@ -84,8 +94,12 @@ export const createPreviewMotion = (
 
   if (points.every(({ origin }) => origin) && tracks.length > 0 && (beam === undefined || emitter)) {
     const salvo = rockets ? createPreviewSalvo(scene, points.flatMap(({ origin }) => origin ?? [])) : undefined
+    const launcher = argus ? createArgusSalvo(scene) : undefined
 
     scene.add(flash, salvo?.rocket ?? trace)
+    if (launcher) {
+      scene.add(launcher.rocket)
+    }
     if (salvo) {
       flash.scale.set(.13, .13, .23)
     }
@@ -108,7 +122,9 @@ export const createPreviewMotion = (
           cooldown = 0
           age = Infinity
           nextBeam = false
+          launcher?.reset()
           salvo?.reset()
+          volley?.reset()
           hit.stop()
           shot.stop()
         }
@@ -127,6 +143,9 @@ export const createPreviewMotion = (
           const special = next === 'Плечевые пулемёты' ? burst : next === 'Оглушающий удар' ? stomp : undefined
           const base = special ?? (next === 'Ходьба' || next === 'Ходьба с огнём' ? walk : idle)
 
+          if (phase === 'Ракетный залп') {
+            launcher?.reset()
+          }
           phase = next
           if (base !== current) {
             if (current === burst || current === stomp) {
@@ -138,17 +157,31 @@ export const createPreviewMotion = (
             }
             current = base
           }
-          if (special || next === 'Попадание') {
+          if (special || next === 'Попадание' || next === 'Ракетный залп') {
+            volley?.reset()
             shot.stop()
             age = Infinity
             cooldown = 0
           }
         }
         if (cooldown <= 0) {
-          if ((phase === 'Стрельба' || phase === 'Ходьба с огнём') && (salvo === undefined || salvo.ready)) {
+          if (phase === 'Ракетный залп' && launcher?.ready) {
+            launch = true
+            cooldown = .36
+            flash.scale.set(.14, .14, .26)
+          } else if ((phase === 'Стрельба' || phase === 'Ходьба с огнём') && (salvo === undefined || salvo.ready)) {
+            const step = volley?.next()
+
             useBeam = nextBeam
             nextBeam = emitter !== undefined && !useBeam
-            if (salvo) {
+            if (step) {
+              const { action, color, radius, length, size } = step
+
+              action.reset().play()
+              material.color.setHex(color)
+              trace.scale.set(radius, radius, length)
+              flash.scale.set(size, size, size * 1.8)
+            } else if (salvo) {
               launch = true
               shot.reset().play()
             } else if (useBeam && ray) {
@@ -170,15 +203,18 @@ export const createPreviewMotion = (
               }
             }
             age = 0
-            cooldown = attack.duration + .12
-            socketIndex = (socketIndex + 1) % points.length
+            cooldown = step?.delay ?? attack.duration + .12
+            socketIndex = step?.index ?? (socketIndex + 1) % points.length
           } else if (phase === 'Попадание') {
             hit.reset().play()
             cooldown = hit.getClip().duration + .4
           }
         }
         mixer.update(delta)
-        if (salvo) {
+        if (launcher && phase === 'Ракетный залп') {
+          launcher.update(delta, launch, flash)
+          trace.visible = false
+        } else if (salvo) {
           salvo.update(delta, launch, flash)
         } else {
           flash.visible = age < (useBeam ? BEAM_SECONDS : .075)
@@ -206,6 +242,7 @@ export const createPreviewMotion = (
         return speed * delta * walk.getEffectiveWeight()
       },
       dispose() {
+        launcher?.dispose()
         salvo?.dispose()
         mixer.stopAllAction()
         mixer.uncacheRoot(scene)

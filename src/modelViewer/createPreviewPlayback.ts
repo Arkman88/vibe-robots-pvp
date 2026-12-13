@@ -21,6 +21,9 @@ export const createPreviewPlayback = (asset: GLTF, model: PreviewModel, debris?:
   }
 
   return {
+    get destructionTime() {
+      return wreck?.visible ? elapsed : undefined
+    },
     get phase() {
       return wreck?.visible ? 'Уничтожение' : motion.phase
     },

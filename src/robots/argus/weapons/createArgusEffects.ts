@@ -7,6 +7,7 @@ import { type Attack, type Duel } from '../../../combat/createDuel'
 import { type ArgusAmmo, ROCKETS } from './createArgusAmmo'
 import { PRIMARY_WEAPONS } from './primaryWeapons'
 import { createArgusTracer } from './createArgusTracer'
+import { setRocketSocket } from './setRocketSocket'
 import { createArgusRocket } from './createArgusRocket'
 import { createImpactParticles } from '../../../effects/createImpactParticles'
 
@@ -278,11 +279,10 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
 
       if (shot && ammo.launch()) {
         const { mesh, destination } = shot
-        const column = socket % 3 - 1
 
         duel.start?.()
         shot.trailDistance = 0
-        mesh.position.set(column * .276, .155 + Math.floor(socket / 3) * .253, .68)
+        setRocketSocket(mesh.position, socket)
         sensor.localToWorld(mesh.position)
         shot.hit = trace(destination, shot.normal, mesh.position)
         mesh.lookAt(destination)

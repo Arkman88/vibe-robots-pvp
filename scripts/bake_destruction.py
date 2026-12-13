@@ -7,6 +7,9 @@ from pathlib import Path
 ASSETS = Path(__file__).resolve().parents[1] / "public" / "assets"
 # Seconds, throw in metres, direction of the collapsing chassis, signature part.
 PROFILES = {
+    "nvidra-argus": (.96, 1.44, -.85, "Arms"),
+    "spectre": (.78, 1.63, 1.15, "Top"),
+    "titan": (1.18, 1.28, -1.7, "Right"),
     "scout": (.67, 1.35, .45, "Front"),
     "assault": (.83, 1.12, -1.2, "Beam"),
     "support": (.82, 1.24, 2.8, "Pod"),
@@ -23,8 +26,8 @@ PROFILES = {
 def poses(name, start, vertices, throw, heading, signature):
     x, y, z = start
     part = name.removeprefix("Debris_")
-    main = part in ("Chest", "Pelvis")
-    foot = part.startswith("Ankle")
+    main = part in ("Chest", "Pelvis", "Base")
+    foot = part.startswith(("Ankle", "Foot"))
     feature = part.startswith(signature)
     bearing = math.atan2(x, z) if abs(x) + abs(z) > .1 else heading
     if part == "Pelvis":
@@ -90,12 +93,13 @@ def bake(path, duration, *profile):
 
     times = append([0, duration * .29, duration * .81, duration], "SCALAR", min=[0], max=[duration])
     for index, node in enumerate(data["nodes"]):
-        primitive, = data["meshes"][node["mesh"]]["primitives"]
-        positions = accessors[primitive["attributes"]["POSITION"]]
-        view = views[positions["bufferView"]]
-        offset = view.get("byteOffset", 0) + positions.get("byteOffset", 0)
-        stride = view.get("byteStride", 12)
-        vertices = [struct.unpack_from("<3f", binary, offset + i * stride) for i in range(positions["count"])]
+        vertices = []
+        for primitive in data["meshes"][node["mesh"]]["primitives"]:
+            positions = accessors[primitive["attributes"]["POSITION"]]
+            view = views[positions["bufferView"]]
+            offset = view.get("byteOffset", 0) + positions.get("byteOffset", 0)
+            stride = view.get("byteStride", 12)
+            vertices.extend(struct.unpack_from("<3f", binary, offset + i * stride) for i in range(positions["count"]))
         moves, spins = poses(node["name"], node["translation"], vertices, *profile)
         for prop, values, kind in [("translation", moves, "VEC3"), ("rotation", spins, "VEC4")]:
             clip["channels"].append({"sampler": len(clip["samplers"]), "target": {"node": index, "path": prop}})

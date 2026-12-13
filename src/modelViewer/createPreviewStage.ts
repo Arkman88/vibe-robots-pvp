@@ -6,6 +6,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 import { createPreviewPlayback, type PreviewMode } from './createPreviewPlayback'
+import { createPreviewRack } from './createPreviewRack'
+import { loadArgusRack } from './loadArgusRack'
 import { type PreviewModel } from './previewModels'
 
 const DEFAULT_FRAMING = { centerZ: .25, fov: 38, view: undefined }
@@ -39,17 +41,29 @@ export const createPreviewStage = ({ canvas, onStatus }: StageOptions) => {
     }
   })
   let active: ReturnType<typeof createPreviewPlayback> | undefined
+  let rack: ReturnType<typeof createPreviewRack> | undefined
+  let selected: readonly string[] = []
+  let moduleError = false
   let release: (() => void) | undefined
   let currentView: NonNullable<PreviewModel['framing']>['view']
   let request = 0
   let last = 0
   let status = ''
-  const playback: { mode: PreviewMode, paused: boolean, speed: number } = { mode: 'Авто', paused: false, speed: 1 }
+  const playback: { mode: PreviewMode, paused: boolean, speed: number, working: boolean } = {
+    mode: 'Авто', paused: false, speed: 1, working: true
+  }
   const report = (text: string) => {
     if (status !== text) {
       status = text
       onStatus(text)
     }
+  }
+  const selectModules = (ids: readonly string[]) => {
+    selected = ids
+    moduleError = false
+    rack?.select(ids).catch(() => {
+      moduleError = true
+    })
   }
 
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -80,13 +94,15 @@ export const createPreviewStage = ({ canvas, onStatus }: StageOptions) => {
     last = now
     if (active && playback.paused === false) {
       grid.position.z = (grid.position.z - active.update(delta, playback.mode)) % 1
-      report(active.phase)
+      rack?.update(delta, playback.working, active.destructionTime)
+      report(moduleError ? 'Не удалось загрузить навес' : active.phase)
     }
     renderer.render(scene, camera)
   })
 
   return {
     playback,
+    selectModules,
     resetCamera: () => controls.reset(),
     async load(model: PreviewModel) {
       const group = new Group()
@@ -108,6 +124,9 @@ export const createPreviewStage = ({ canvas, onStatus }: StageOptions) => {
       const id = ++request
       const { centerZ, fov, view } = model.framing ?? DEFAULT_FRAMING
 
+      rack?.dispose()
+      rack = undefined
+      moduleError = false
       active?.dispose()
       release?.()
       release = undefined
@@ -120,6 +139,9 @@ export const createPreviewStage = ({ canvas, onStatus }: StageOptions) => {
         let debris
 
         group.add(robot)
+        if (model.routine === 'argus' && id === request) {
+          await loadArgusRack(robot, loader)
+        }
         if (model.wreck && id === request) {
           debris = await loader.loadAsync(model.wreck)
           group.add(debris.scene)
@@ -153,6 +175,10 @@ export const createPreviewStage = ({ canvas, onStatus }: StageOptions) => {
                 : material.transparent === false
             }
           })
+          if (model.rack) {
+            rack = createPreviewRack(robot, model.rack, loader, group)
+            selectModules(selected)
+          }
           scene.add(group)
           active.update(0, playback.mode)
           report(active.phase)
@@ -162,6 +188,8 @@ export const createPreviewStage = ({ canvas, onStatus }: StageOptions) => {
       } catch (error) {
         disposeRobot()
         if (id === request) {
+          rack?.dispose()
+          rack = undefined
           active?.dispose()
           release = undefined
           active = undefined
@@ -173,6 +201,9 @@ export const createPreviewStage = ({ canvas, onStatus }: StageOptions) => {
       request++
       renderer.setAnimationLoop(null)
       resize.disconnect()
+      rack?.dispose()
+      rack = undefined
+      moduleError = false
       active?.dispose()
       release?.()
       controls.dispose()

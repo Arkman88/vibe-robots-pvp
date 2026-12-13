@@ -2,11 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { CanyonViewer } from './CanyonViewer'
+import { canEquipModule } from './canEquipModule'
 import { clipModes } from './createClipMotion'
-import { hammerModes, modes } from './createPreviewMotion'
+import { argusModes, hammerModes, modes } from './createPreviewMotion'
 import { createPreviewStage } from './createPreviewStage'
 import { previewModels } from './previewModels'
+import { previewModules, previewSlots } from './previewModules'
 import './viewer.css'
+
+const DEMO_MODULES = ['Vulcan', 'Dome', 'Hornet']
 
 const ModelViewer = () => {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -14,8 +18,10 @@ const ModelViewer = () => {
   const [status, setStatus] = useState('Загрузка…')
   const [paused, setPaused] = useState(false)
   const [index, setIndex] = useState(0)
+  const [equipment, setEquipment] = useState(DEMO_MODULES)
+  const [working, setWorking] = useState(true)
   const routine = previewModels[index]?.routine
-  const base = routine === 'hammer' ? hammerModes : routine ? clipModes[routine] : modes
+  const base = routine === 'argus' ? argusModes : routine === 'hammer' ? hammerModes : routine ? clipModes[routine] : modes
   const actions = previewModels[index]?.wreck ? [...base, 'Уничтожение'] as const : base
   const resume = () => {
     if (stage.current) {
@@ -29,6 +35,7 @@ const ModelViewer = () => {
       try {
         const viewer = createPreviewStage({ canvas: canvas.current, onStatus: setStatus })
 
+        viewer.selectModules(DEMO_MODULES)
         stage.current = viewer
         return () => {
           viewer.dispose()
@@ -62,6 +69,39 @@ const ModelViewer = () => {
       }}>
         {previewModels.map(({ name }, i) => <option key={name} value={i}>{name}</option>)}
       </select>
+      {previewModels[index]?.rack && <div className="module-tools">
+        {previewSlots.map(([slot, label], i) => <select key={slot} aria-label={label} value={equipment[i]}
+          onChange={({ target }) => {
+            const { value } = target
+
+            if (canEquipModule(equipment, i, value)) {
+              const next = [...equipment]
+
+              next[i] = value
+              setEquipment(next)
+              stage.current?.selectModules(next)
+              resume()
+            }
+          }}>
+          <option value="">{label} · пусто</option>
+          {previewModules.map(([id, name]) => {
+            const allowed = canEquipModule(equipment, i, id)
+
+            return <option key={id} value={id} disabled={!allowed}>
+              {label} · {name}{allowed ? '' : ' (уже установлен)'}
+            </option>
+          })}
+        </select>)}
+        <button onClick={() => {
+          const viewer = stage.current
+
+          if (viewer) {
+            viewer.playback.working = !working
+            setWorking(!working)
+            resume()
+          }
+        }}>{working ? 'Навесы · работа' : 'Навесы · ожидание'}</button>
+      </div>}
     </header>
     <section>
       <canvas ref={canvas} aria-label="Трёхмерный просмотр робота" />
