@@ -41,6 +41,7 @@ export const GameMenu = ({ missionTitle, robotName, onEditRobot, battle, onCaree
     {onMainMenu && <strong>{missionTitle ?? 'ASHFALL　/　1 × ' + battle.count} · {DIFFICULTY_LABELS[battle.difficulty]}</strong>}
     <h2>{editing ? 'Настройки' : onMainMenu ? 'Пауза' : 'VIBE ROBOTS'}</h2>
     {editing ? <>
+      <button onClick={onEditRobot}>Профиль</button>
       <span>Сложность новых боёв</span>
       <div role="group" aria-label="Сложность новых боёв">
         {DIFFICULTIES.map(difficulty =>
@@ -66,7 +67,7 @@ export const GameMenu = ({ missionTitle, robotName, onEditRobot, battle, onCaree
     </> : <>
       {onCareer ? <>
         <button className="robot-link" onClick={onEditRobot}>
-          <bdi>{robotName}</bdi><small>Переименовать Argus</small>
+          <bdi>{robotName}</bdi><small>Профиль</small>
         </button>
         <button className="resume" onClick={onCareer}>Кампания</button>
         <button onClick={() => setPage('battle')}>Быстрый бой</button>

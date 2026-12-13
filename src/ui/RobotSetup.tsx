@@ -1,27 +1,36 @@
-import { useState } from 'react'
-import { type GLTF } from 'three/addons/loaders/GLTFLoader.js'
+import { useMemo, useState } from 'react'
 
-import { NAME_LIMIT, robotStorage, type RobotProfile } from '../storage/robotProfile'
+import { type loadAshfallAssets } from '../maps/ashfall/loadAshfallAssets'
+import { ROBOT_ASSETS } from '../robots/robotCatalog'
+import { NAME_LIMIT, PLAYER_MODELS, robotStorage, type RobotProfile } from '../storage/robotProfile'
 import { HangarPreview } from './HangarPreview'
 import './robotSetup.css'
 
 type SetupProps = {
-  asset: GLTF
+  roster: Awaited<ReturnType<typeof loadAshfallAssets>>['roster']
   profile?: RobotProfile
   onBack: () => void
   onSelect: (profile: RobotProfile) => void
 }
 
-export const RobotSetup = ({ asset, profile, onBack, onSelect }: SetupProps) => {
+export const RobotSetup = ({ roster, profile, onBack, onSelect }: SetupProps) => {
+  const [model, setModel] = useState<RobotProfile['model']>(profile?.model ?? 'Argus')
+  const asset = useMemo(() => {
+    const entry = roster.find(({ robot }) => robot === model)
+
+    if (entry) {
+      return { scene: entry.model, animations: entry.animations }
+    }
+  }, [model, roster])
   const [name, setName] = useState(() => profile?.name ?? robotStorage.previousName() ?? '')
   const [failed, setFailed] = useState(false)
   const valid = robotStorage.parseName(name)
-  const selection: RobotProfile | undefined = valid ? { model: 'Argus', name: valid } : undefined
+  const selection: RobotProfile | undefined = valid ? { model, name: valid } : undefined
 
   return <header className="pause-menu robot-setup">
     <div className="robot-layout">
       <section>
-        <HangarPreview asset={asset} front />
+        {asset && <HangarPreview asset={asset} front />}
         <small>Перетащи, чтобы повернуть робота</small>
       </section>
       <form onSubmit={event => {
@@ -34,17 +43,28 @@ export const RobotSetup = ({ asset, profile, onBack, onSelect }: SetupProps) => 
           }
         }
       }}>
-        <strong>VIBE ROBOTS　/　ТВОЙ РОБОТ</strong>
-        <h2>NVIDRA Argus</h2>
-        <label>Имя робота
-          <input value={name} maxLength={NAME_LIMIT} autoComplete="off" placeholder="Введи имя"
+        <strong>VIBE ROBOTS　/　ПРОФИЛЬ</strong>
+        <label>Модель для быстрого боя
+          <select value={model} onChange={({ currentTarget }) => {
+            const selected = PLAYER_MODELS.find(id => id === currentTarget.value)
+
+            if (selected) {
+              setModel(selected)
+            }
+          }}>
+            {PLAYER_MODELS.map(id => <option key={id} value={id}>{ROBOT_ASSETS[id].name}</option>)}
+          </select>
+        </label>
+        <small>Модель применяется при запуске боя. В кампании — Argus.</small>
+        <label>Ник
+          <input value={name} maxLength={NAME_LIMIT} autoComplete="off" placeholder="Введи ник"
             onChange={event => setName(event.currentTarget.value)} />
         </label>
         {name && !valid && <small role="alert">Добавь букву или цифру и убери скрытые символы.</small>}
-        <button className="resume" disabled={!selection}>{profile ? 'Сохранить имя' : 'Выбрать Argus'}</button>
+        <button className="resume" disabled={!selection}>{profile ? 'Сохранить профиль' : 'Продолжить'}</button>
         <button type="button" onClick={onBack}>{profile ? 'Отмена' : 'На сайт'}</button>
-        {failed && <div role="alert">Не удалось сохранить имя.
-          <button type="button" onClick={() => selection && onSelect(selection)} disabled={!selection}>Играть без сохранения имени</button>
+        {failed && <div role="alert">Не удалось сохранить профиль.
+          <button type="button" onClick={() => selection && onSelect(selection)} disabled={!selection}>Играть без сохранения</button>
         </div>}
       </form>
     </div>

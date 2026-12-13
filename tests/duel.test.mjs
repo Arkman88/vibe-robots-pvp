@@ -1654,3 +1654,46 @@ test('guardian intercepts bullets and rockets aimed at allies until the field is
   assert.equal(scout.hp, scout.stats.hp - 10)
   assert.deepEqual(hits, [scout.id])
 })
+
+for (const robot of ['Scout', 'Assault']) {
+  test(robot + ' player walks, aims and jumps with its own skeleton', async t => {
+    const id = robot.toLowerCase()
+    const { scene, animations } = await load(id + '/' + id)
+    const canvas = new EventTarget()
+    const target = new Vector3(15, 2, 0)
+    const forward = new Vector3()
+    const world = new Scene()
+    const sounds = []
+
+    globalThis.window = new EventTarget()
+    globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: canvas })
+    globalThis.HTMLButtonElement = class {}
+    const controller = createPlayerController({
+      robot, model: scene, animations, canvas, scene: world, camera: new PerspectiveCamera(),
+      onActionSound: action => sounds.push(action), onStep: () => {}
+    })
+
+    t.after(() => {
+      controller.dispose()
+      delete globalThis.window
+      delete globalThis.document
+      delete globalThis.HTMLButtonElement
+    })
+    window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyW', repeat: false }))
+    for (let i = 0; i < 60; i++) {
+      controller.update(1 / 60, false)
+      controller.turnTowardsAim(target, 1 / 60)
+    }
+    assert.ok(scene.position.z < 0)
+    scene.getObjectByName('Front').localToWorld(forward.set(0, -1, 0))
+    forward.sub(scene.getObjectByName('Front').getWorldPosition(new Vector3()))
+    assert.ok(forward.x > .8)
+    window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Space', repeat: false }))
+    for (let i = 0; i < 75; i++) {
+      controller.update(1 / 60, false)
+      controller.turnTowardsAim(target, 1 / 60)
+    }
+    assert.deepEqual(sounds, ['Jump', 'Landing'])
+    assert.ok(Math.abs(scene.position.y) < 1e-8)
+  })
+}

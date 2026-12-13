@@ -15,7 +15,7 @@
 .robot-setup canvas { width: 100%; height: min(65dvh, 460px); touch-action: none; }
 .robot-setup form { display: grid; gap: 12px; }
 .robot-setup label { display: grid; gap: 6px; }
-.robot-setup input {
+.robot-setup select, .robot-setup input {
   width: 100%;
   min-width: 0;
   background: #0f1c25;
@@ -25,7 +25,7 @@
   color: white;
   font-size: 16px;
 }
-.robot-setup input:focus { outline: 2px solid #baff50; }
+.robot-setup select:focus, .robot-setup input:focus { outline: 2px solid #baff50; }
 .robot-setup button { min-height: 42px; }
 .robot-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .robot-link bdi, .robot-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

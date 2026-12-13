@@ -9,11 +9,14 @@ import { createRobotAnimation } from '../robots/animation/createRobotAnimation'
 import { createArgusManeuver } from '../robots/argus/createArgusManeuver'
 import { createArgusMotionEffects } from '../robots/argus/createArgusMotionEffects'
 import { createArgusMovement } from '../robots/argus/createArgusMovement'
+import { type Robot } from '../robots/robotCatalog'
+import { createTurretAim } from './createTurretAim'
 import { createArgusAim } from '../robots/argus/createArgusAim'
 
 const TURN_RADIANS_PER_SECOND = 2.5 * Math.PI
 
 type ControllerOptions = {
+  robot?: Robot
   pointerLock?: boolean
   onModule?: () => void
   dashSeconds?: number
@@ -30,13 +33,13 @@ type ControllerOptions = {
 }
 
 export const createPlayerController = ({
-  pointerLock = true, onModule, dashSeconds, touch, effects, scene, model, animations, camera, canvas, onStep, onWalk, onActionSound
+  robot = 'Argus', pointerLock = true, onModule, dashSeconds, touch, effects, scene, model, animations, camera, canvas, onStep, onWalk, onActionSound
 }: ControllerOptions) => {
   const maneuver = createArgusManeuver(model, dashSeconds)
   const motion = createArgusMotionEffects(scene, model)
   const movement = createArgusMovement()
-  const argusAim = createArgusAim(model)
-  const animation = createRobotAnimation({ model, animations, robot: 'Argus', fadeSeconds: .09, onWalk })
+  const aim = robot === 'Argus' ? createArgusAim(model) : createTurretAim(model)
+  const animation = createRobotAnimation({ model, animations, robot, fadeSeconds: .09, onWalk })
   const { mixer, idle, walk, recoil, metersPerCycle, transition, reactToHit } = animation
   const keys = new Set<string>()
   const direction = new Vector3()
@@ -158,7 +161,7 @@ export const createPlayerController = ({
       let stepped = false
       let turnSpeed = 0
 
-      argusAim.restore()
+      aim.restore()
       maneuver.restore()
       if (sliding === false) {
         movement.resolve(displacement)
@@ -177,7 +180,7 @@ export const createPlayerController = ({
         transition(idle)
       }
       mixer.update(delta)
-      if (maneuver.active) {
+      if (maneuver.active && robot === 'Argus') {
         maneuver.pose()
       }
       if (locked) {
@@ -189,10 +192,10 @@ export const createPlayerController = ({
         legRotation.setFromAxisAngle(up, Math.atan2(displacement.x, displacement.z))
         quaternion.rotateTowards(legRotation, sliding ? delta * Math.PI * 10 : maxAngle)
       }
-      turnSpeed = argusAim.turnChest(locked ? targetRotation : quaternion, maxAngle)
+      turnSpeed = aim.turnChest(locked ? targetRotation : quaternion, maxAngle)
 
       if (locked) {
-        argusAim.track(point)
+        aim.track(point)
       }
       motion.update(delta, displacement, maneuver, sliding, walking, stridePhase, stepped)
       return turnSpeed
@@ -236,7 +239,7 @@ export const createPlayerController = ({
       effects?.dispose()
       motion.dispose()
       canvas.removeEventListener('contextmenu', menu)
-      argusAim.restore()
+      aim.restore()
       maneuver.restore()
       animation.dispose()
     }

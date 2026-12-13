@@ -53,8 +53,8 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
   const source = new Vector3()
   const impactPosition = new Vector3()
   const tracer = createArgusTracer(scene, sensor, camera === undefined, robot, weapon)
-  const beam = robot === 'Assault' ? createAssaultBeam(scene, sensor) : undefined
-  const rocket = ROBOT_ASSETS[robot].hasRockets ? createArgusRocket() : undefined
+  const beam = camera === undefined && robot === 'Assault' ? createAssaultBeam(scene, sensor) : undefined
+  const rocket = camera || ROBOT_ASSETS[robot].hasRockets ? createArgusRocket() : undefined
   const particles = createImpactParticles(scene)
   const raycaster = new Raycaster()
   const intersections: Intersection[] = []

@@ -4,7 +4,7 @@ import {
   Group, PerspectiveCamera, Scene,
   WebGLRenderer
 } from 'three'
-import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 import { recordVisit } from '../analytics/recordVisit'
 import { createCombatModules } from '../combat/createCombatModules'
@@ -68,7 +68,8 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
   const [health, setHealth] = useState<Health>(() => ({ player: MAX_HP, enemies: SPAWNS.map(() => ENEMY_MAX_HP) }))
   const [robotProfile, setRobotProfile] = useState<RobotProfile | undefined>(robotStorage.read)
   const [editingRobot, setEditingRobot] = useState(false)
-  const [asset, setAsset] = useState<GLTF>()
+  const selectedModel = useRef<RobotProfile['model']>(robotProfile?.model ?? 'Argus')
+  const [assets, setAssets] = useState<Awaited<ReturnType<typeof loadAshfallAssets>>>()
   const [maxHp, setMaxHp] = useState(MAX_HP)
   const [damageEvent, setDamageEvent] = useState(0)
   const [wave, setWave] = useState('')
@@ -312,7 +313,8 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
       sun.position.set(19, 34, 16)
       scene.add(sun, sun.target, new HemisphereLight(0xe0f5ff, 0xbda88a, 1.7))
 
-      loadAshfallAssets(loader).then(({ district, argus, roster, equipment, disposeAssets }) => {
+      loadAshfallAssets(loader).then(loaded => {
+        const { district, roster, equipment, disposeAssets } = loaded
         const steps = audio.current
         const motor = torso.current
         let previous = performance.now()
@@ -337,8 +339,9 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
           let attempt: string | undefined
           let ending: ReturnType<typeof createBattleEnding> | undefined
           let { difficulty } = battle
-          const { model } = argus
-          const player = model.scene
+          const argus = roster[2]
+          let entry: typeof roster[number] = argus
+          let player = entry.model
           const rack = createModuleRack(player, equipment)
           const moduleEffects = createModuleEffects(scene, player, rack.emitter, modules, {
             enemyHp: id => combat().enemyHp(id),
@@ -351,10 +354,12 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
               : mission === '03' ? [roster[2], roster[1], roster[1]] : mission === '02' ? [roster[1]] : roster
           })
           let squad = spawnSquad()
-          const sensor = player.getObjectByName('Sensor')
+          let sensor = player.getObjectByName('Sensor')
           const bindPlayer = () => {
+            const { robot, animations } = entry
+
             effects.current = sensor ? createArgusEffects({
-              duel: combat(), targets: patrol?.battle.targets ?? squad.members, ammo, scene, sensor, district: world, aim: camera,
+              duel: combat(), targets: patrol?.battle.targets ?? squad.members, ammo, scene, sensor, robot, district: world, aim: camera,
               onPrimaryHit: stats.modules.includes('Satellite') ? moduleEffects.primaryHit : undefined,
               damage: combat().hitEnemy, onShot: rocket => feedback.shot(rocket, stats.weapon === 'Pulse'), play: playSound, effectsVolume, audible
             }) : undefined
@@ -370,7 +375,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
                 }
               },
               scene, touch, dashSeconds: stats.dashSeconds, effects: effects.current,
-              model: player, animations: model.animations, camera, canvas: current,
+              model: player, animations, robot, camera, canvas: current,
               onActionSound: action => {
                 const track = action ? tracks[action].current : null
 
@@ -486,6 +491,11 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             squad.dispose()
             damage.reset()
             player.visible = true
+            player.removeFromParent()
+            entry = attempt ? argus : roster.find(({ robot }) => robot === selectedModel.current) ?? argus
+            player = entry.model
+            sensor = player.getObjectByName('Sensor')
+            scene.add(player)
             difficulty = nextBattle.difficulty
             setBattle(nextBattle)
             setDamageEvent(0)
@@ -589,7 +599,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
           scene.add(world, player)
           follow(player.position)
           rack.show([], false)
-          setAsset(model)
+          setAssets(loaded)
           setStatus('')
           renderer.setAnimationLoop(now => {
             const delta = Math.max(0, Math.min((now - previous) / 1000, 0.1))
@@ -678,7 +688,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
               }
               if (duel.defeated) {
                 player.position.y = GROUND_Y + bounds.elevation(player.position.z)
-                damage.destroy(player, argus.wreck)
+                damage.destroy(player, entry.wreck.clone())
               }
               speed.current = 0
               music.current?.pause()
@@ -757,7 +767,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
         }}>
         {touch ? 'Ⅱ' : 'Ⅱ　ESC'}
       </button>}
-    {status === '' && careerOpen && asset && <CareerMenu asset={asset} difficulty={settings.difficulty} outcome={outcome}
+    {status === '' && careerOpen && assets && <CareerMenu asset={assets.argus.model} difficulty={settings.difficulty} outcome={outcome}
       onBack={outcome ? returnToMenu : () => setCareerOpen(false)}
       onStart={(difficulty, id, loadout, mission) => restart.current?.({ difficulty, count: CAMPAIGN[mission].count }, undefined, id, loadout, mission)} />}
     {menu === 'checkpoint' && <header className="pause-menu">
@@ -771,9 +781,10 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
       <button className="resume" onClick={() => restart.current?.({ ...battle, difficulty: settings.difficulty })}>Начать заново</button>
       <button onClick={() => setMenu('main')}>В главное меню</button>
     </header>}
-    {status === '' && asset && (!robotProfile || editingRobot) && <RobotSetup asset={asset} profile={robotProfile}
+    {status === '' && assets && (!robotProfile || editingRobot) && <RobotSetup roster={assets.roster} profile={robotProfile}
       onBack={robotProfile ? () => setEditingRobot(false) : onLeave}
       onSelect={selected => {
+        selectedModel.current = selected.model
         setRobotProfile(selected)
         setEditingRobot(false)
       }} />}

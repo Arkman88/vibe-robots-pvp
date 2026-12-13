@@ -8,7 +8,7 @@ import { createModuleRack } from '../robots/argus/createModuleRack'
 import { type Mission } from '../career/campaign'
 import { MODULES, type ModuleId } from '../career/modules'
 
-type PreviewProps = { badges?: Mission[], asset: GLTF, modules?: readonly ModuleId[], focus?: ModuleId, front?: boolean }
+type PreviewProps = { badges?: Mission[], asset: Pick<GLTF, 'scene' | 'animations'>, modules?: readonly ModuleId[], focus?: ModuleId, front?: boolean }
 
 export const HangarPreview = ({ asset, modules, focus, badges, front = false }: PreviewProps) => {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -27,7 +27,8 @@ export const HangarPreview = ({ asset, modules, focus, badges, front = false }: 
       const idle = asset.animations.find(({ name }) => name === 'Idle')
       const key = new DirectionalLight(0xfff2d8, 3)
       const rim = new DirectionalLight(0x79dfff, 3)
-      const rack = createModuleRack(robot)
+      const frame = robot.getObjectByName('ModuleRack')
+      const rack = front ? undefined : createModuleRack(robot)
       const point = new Vector3()
       const draw = () => renderer.render(scene, camera)
       const resize = new ResizeObserver(() => {
@@ -42,6 +43,9 @@ export const HangarPreview = ({ asset, modules, focus, badges, front = false }: 
         }
       })
 
+      if (front && frame) {
+        frame.visible = false
+      }
       robot.visible = true
       robot.position.set(0, 0, 0)
       robot.rotation.set(0, 0, 0)
@@ -65,7 +69,7 @@ export const HangarPreview = ({ asset, modules, focus, badges, front = false }: 
       select.current = (modules, focus) => {
         const socket = focus && robot.getObjectByName(MODULES[focus].mount)
 
-        rack.show(modules, !front, badges)
+        rack?.show(modules, true, badges)
         if (socket) {
           socket.getWorldPosition(point)
           controls.target.copy(point)
@@ -84,7 +88,7 @@ export const HangarPreview = ({ asset, modules, focus, badges, front = false }: 
         controls.dispose()
         mixer.stopAllAction()
         mixer.uncacheRoot(robot)
-        rack.dispose()
+        rack?.dispose()
         robot.traverse(part => {
           if (part instanceof SkinnedMesh) {
             part.skeleton.dispose()
@@ -99,5 +103,5 @@ export const HangarPreview = ({ asset, modules, focus, badges, front = false }: 
     select.current?.(modules ?? [], focus)
   }, [asset, modules, focus, badges, front])
 
-  return <canvas ref={canvas} aria-label="Предпросмотр Argus. Перетащи для вращения" />
+  return <canvas ref={canvas} aria-label="Предпросмотр робота. Перетащи для вращения" />
 }

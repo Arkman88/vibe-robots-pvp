@@ -22,14 +22,15 @@ export const createArgusManeuver = (model: Object3D, dashSeconds = DASH_SECONDS)
     throw new Error(`Missing Argus bone: ${name}`)
   }
   const pelvis = bone('Pelvis')
+  const alternate = model.getObjectByName('Ankle_L') !== undefined
   const createLeg = (side: string) => {
     const hip = bone('Hip' + side)
     const knee = bone('Knee' + side)
-    const foot = bone('Foot' + side)
+    const foot = bone((alternate ? 'Ankle' : 'Foot') + side)
 
     return { hip, knee, foot, thigh: hip.quaternion.clone(), shin: knee.quaternion.clone(), ankle: foot.quaternion.clone() }
   }
-  const legs = [createLeg('L'), createLeg('R')] as const
+  const legs = [createLeg(alternate ? '_L' : 'L'), createLeg(alternate ? '_R' : 'R')] as const
   const [{ knee, foot }] = legs
   let action: 'slide' | 'jump' | undefined
   let elapsed = 0

@@ -11,8 +11,8 @@ const SHAKE_SECONDS = .32
 
 export const createArgusMotionEffects = (scene: Scene, model: Object3D) => {
   const chest = model.getObjectByName('Chest')
-  const left = model.getObjectByName('FootL')
-  const right = model.getObjectByName('FootR')
+  const left = model.getObjectByName('FootL') ?? model.getObjectByName('Ankle_L')
+  const right = model.getObjectByName('FootR') ?? model.getObjectByName('Ankle_R')
 
   if (chest && left && right) {
     const particles = createImpactParticles(scene, 160)

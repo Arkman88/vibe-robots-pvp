@@ -1,4 +1,7 @@
-export type RobotProfile = { model: 'Argus', name: string }
+import { type Robot } from '../robots/robotCatalog'
+
+export const PLAYER_MODELS = ['Argus', 'Assault', 'Scout'] as const satisfies readonly Robot[]
+export type RobotProfile = { model: typeof PLAYER_MODELS[number], name: string }
 export const NAME_LIMIT = 20
 const KEY = 'vibe-robots-pvp.robot.v1'
 
@@ -19,11 +22,12 @@ export const robotStorage = {
       const raw = localStorage.getItem(KEY)
       const saved: unknown = raw && JSON.parse(raw)
 
-      if (saved && typeof saved === 'object' && 'model' in saved && saved.model === 'Argus' && 'name' in saved) {
+      if (saved && typeof saved === 'object' && 'model' in saved && 'name' in saved) {
+        const model = PLAYER_MODELS.find(id => id === saved.model)
         const name = parseName(saved.name)
 
-        if (name) {
-          return { model: 'Argus', name }
+        if (model && name) {
+          return { model, name }
         }
       }
     } catch {

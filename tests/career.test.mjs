@@ -25,6 +25,7 @@ const { canyonHeight } = await import('../src/maps/canyon/canyonHeight.ts')
 const { buildCanyonSection } = await import('../src/maps/canyon/buildCanyonSection.ts')
 const { createCanyonSky } = await import('../src/maps/canyon/createCanyonSky.ts')
 const { createCanyonBattle } = await import('../src/combat/patrol/createCanyonBattle.ts')
+const { robotStorage } = await import('../src/storage/robotProfile.ts')
 hooks.deregister()
 
 const key = 'vibe-robots-pvp.career.v1'
@@ -370,8 +371,7 @@ test('chapter ends only after both guards and the commander, with separate quick
   assert.equal(duel.enemyHp(0), 0)
 })
 
-test('only Argus can be selected and renaming preserves campaign and quick battle saves', async t => {
-  const { robotStorage } = await import('../src/storage/robotProfile.ts')
+test('changing model and nickname preserves campaign and quick battle saves', t => {
   const { data, storage } = mockStorage(t)
   const quick = 'vibe-robots-pvp.ashfall.v1'
   const key = 'vibe-robots-pvp.robot.v1'
@@ -391,10 +391,14 @@ test('only Argus can be selected and renaming preserves campaign and quick battl
   assert.equal(robotStorage.read().name, 'Искра')
   assert.equal(career.read().xp, 100)
   assert.equal(data.get(quick), 'quick battle')
-  for (const enemy of ['Scout', 'Assault']) {
-    data.set(key, JSON.stringify({ model: enemy, name: 'Лев' }))
-    assert.equal(robotStorage.read(), undefined)
+  for (const model of ['Scout', 'Assault']) {
+    assert.equal(robotStorage.save({ model, name: 'Лев' }), true)
+    assert.deepEqual(robotStorage.read(), { model, name: 'Лев' })
+    assert.equal(career.read().xp, 100)
+    assert.equal(data.get(quick), 'quick battle')
   }
+  data.set(key, JSON.stringify({ model: 'Unknown', name: 'Лев' }))
+  assert.equal(robotStorage.read(), undefined)
   storage.setItem = () => { throw new Error('storage blocked') }
   assert.equal(robotStorage.save({ model, name: 'Лев' }), false)
 })
