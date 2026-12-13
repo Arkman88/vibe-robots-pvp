@@ -1,6 +1,8 @@
 import json
+import re
 import sys
-from collections import Counter, defaultdict
+from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -11,9 +13,19 @@ EVENTS = {204: 'site', 202: 'game'}
 MOSCOW = ZoneInfo('Europe/Moscow')
 
 
+@dataclass
+class Visits:
+    total: int = 0
+    visitors: set = field(default_factory=set)
+
+    @property
+    def unique(self):
+        return len(self.visitors) if self.visitors or self.total == 0 else '—'
+
+
 def summarize(lines):
-    daily = defaultdict(Counter)
-    totals = Counter()
+    daily = defaultdict(lambda: defaultdict(Visits))
+    totals = defaultdict(Visits)
 
     for line in lines:
         try:
@@ -21,8 +33,15 @@ def summarize(lines):
             event = EVENTS.get(row['status'])
             if event:
                 day = datetime.fromtimestamp(row['ts'], MOSCOW).date()
-                daily[day][event] += 1
-                totals[event] += 1
+                headers = row.get('resp_headers', {})
+                ids = headers.get('X-Visitor') if isinstance(headers, dict) else None
+                visitor = ids[0] if isinstance(ids, list) and len(ids) == 1 else None
+                valid = isinstance(visitor, str) and re.fullmatch('[a-f0-9]{32}', visitor)
+
+                for counts in (daily[day][event], totals[event]):
+                    counts.total += 1
+                    if valid:
+                        counts.visitors.add(visitor)
         except (ValueError, KeyError, TypeError, OverflowError, OSError):
             print('Пропущена повреждённая запись', file=sys.stderr)
 
@@ -34,8 +53,8 @@ def report(lines):
 
     print('Дата (МСК)       Сайт       Игра')
     for day, counts in sorted(daily.items()):
-        print(f"{day} {counts['site']:10} {counts['game']:10}")
-    print(f"Итого      {totals['site']:10} {totals['game']:10}")
+        print(f"{day} {counts['site'].total:10} {counts['game'].total:10}")
+    print(f"Итого      {totals['site'].total:10} {totals['game'].total:10}")
 
 
 if __name__ == '__main__':

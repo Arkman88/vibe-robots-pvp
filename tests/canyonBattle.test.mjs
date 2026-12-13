@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { AnimationMixer, BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Scene, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const hooks = registerHooks({
@@ -12,17 +13,21 @@ const hooks = registerHooks({
     return next(local ? specifier + '.ts' : specifier, context)
   }
 })
+const { createCombatFeedback } = await import('../src/combat/createCombatFeedback.ts')
 const { createCanyonBattle } = await import('../src/combat/patrol/createCanyonBattle.ts')
 const { createAshfallBounds } = await import('../src/maps/ashfall/createAshfallBounds.ts')
 const { canyonHeight } = await import('../src/maps/canyon/canyonHeight.ts')
 const { createSentryStream } = await import('../src/combat/patrol/createSentryStream.ts')
 const { hammerPhase } = await import('../src/combat/patrol/hammerPhase.ts')
+const { createPatrolEmitter } = await import('../src/combat/patrol/createPatrolEmitter.ts')
+const { ROLES } = await import('../src/combat/patrol/canyonSquads.ts')
+const { createGuardianField } = await import('../src/combat/patrol/createGuardianField.ts')
 hooks.deregister()
 
 const at = (x, z) => new Vector3(x, canyonHeight(z) + .012, z)
-const setup = () => {
+const setup = options => {
   const bounds = createAshfallBounds('canyon')
-  const battle = createCanyonBattle(bounds)
+  const battle = createCanyonBattle(bounds, options)
   const advance = (player, frames) => {
     for (let i = 0; i < frames; i++) {
       battle.update(player, 1 / 60)
@@ -71,18 +76,43 @@ test('shots alert only the local squad and sentries return when the player leave
   assert.ok(guard.position.distanceTo(guard.home) < .25)
 })
 
-test('guardian protects nearby scouts and support repairs a damaged ally', () => {
-  const { battle, advance, destroy } = setup()
-  const [guardian, scout] = battle.groups[4].members
+test('guardian keeps the field facing the player through attacks and preserves energy on respawn', () => {
+  const { battle, advance } = setup()
+  const [guardian] = battle.groups[4].members
+  const { shield, position } = guardian
+  const full = shield.energy
+  const contact = new Vector3()
+  const player = at(0, 203)
+  const ray = new Ray(new Vector3(0, 2.5, 203), new Vector3(0, 0, 1))
+  let fired = false
+
+  assert.equal(shield.intersect(ray, contact), false)
+  for (let frame = 0; frame < 150; frame++) {
+    advance(player, 1)
+    assert.ok(shield.intersect(ray, contact))
+    fired ||= guardian.flash > 0
+  }
+  assert.ok(fired)
+  ray.origin.x = 3.3
+  assert.equal(shield.intersect(ray, contact), false)
+  player.copy(position)
+  player.x += 6
+  advance(player, 1)
+  ray.origin.set(player.x, 2.5, player.z)
+  ray.direction.set(-1, 0, 0)
+  assert.ok(shield.intersect(ray, contact))
+  shield.absorb('Bullet', contact)
+  battle.respawn(false)
+  assert.equal(shield.active, false)
+  assert.equal(shield.energy, full - 10)
+  battle.respawn(true)
+  assert.equal(shield.energy, full)
+})
+
+test('support repairs a damaged ally', () => {
+  const { battle, advance } = setup()
   const [assault, wing] = battle.groups[3].members
 
-  advance(at(0, 203), 1)
-  battle.hitEnemy('Bullet', scout.id)
-  assert.equal(scout.hp, scout.stats.hp - 3)
-  destroy(guardian)
-  advance(at(0, 203), 1)
-  battle.hitEnemy('Bullet', scout.id)
-  assert.equal(scout.hp, scout.stats.hp - 13)
   battle.hitEnemy('Rocket', wing.id)
   advance(at(5, 139), 180)
   assert.ok(wing.hp > assault.stats.hp - 48)
@@ -222,24 +252,40 @@ test('quiet patrols walk at quarter pace and resume full pursuit speed on alert'
   }
 })
 
-test('each ordinary sentry alone defeats an exposed full-health Argus in 9–15 seconds', () => {
+test('red warnings precede one hit with the new damage at every frame rate', () => {
+  const damage = { scout: 230, assault: 320, sniper: 500, support: 210, guardian: 290 }
+
   for (const fps of [30, 60, 144]) {
-    for (const role of ['scout', 'assault', 'sniper', 'support', 'guardian']) {
+    for (const [role, amount] of Object.entries(damage)) {
       const { battle } = setup()
       const opponent = battle.targets.find(unit => unit.role === role)
       const player = at(opponent.home.x, opponent.home.z - 8)
-      let frames = 0
+      let warned = false
 
       for (const unit of battle.targets) {
         unit.ready = unit === opponent
       }
-      while (battle.hp > 0 && frames < fps * 15) {
+      for (let frame = 0; frame < fps * 4 && battle.hp === 1000; frame++) {
         battle.update(player, 1 / fps)
-        frames++
+        warned ||= opponent.charge > 0
       }
-      assert.equal(battle.hp, 0, role)
-      assert.ok(frames >= fps * 9, role)
+      assert.ok(warned, role)
+      assert.equal(battle.hp, 1000 - amount, role)
     }
+  }
+})
+
+test('sniper takes half maximum HP twice even with Reserve on every difficulty', () => {
+  for (const difficulty of ['easy', 'normal', 'hard']) {
+    const { battle, advance } = setup({ difficulty, maxHp: 1100 })
+    const [sniper, escort] = battle.groups[2].members
+    const player = at(sniper.home.x, sniper.home.z - 16)
+
+    escort.ready = false
+    advance(player, 3 * 60)
+    assert.equal(battle.hp, 550)
+    advance(player, 3 * 60)
+    assert.equal(battle.hp, 0)
   }
 })
 
@@ -253,7 +299,7 @@ test('a normal sidestep is tracked but a late dash avoids the scout shot', () =>
       player.x += (dash && frame > 15 ? 12 : 3.5) / 60
       battle.update(player, 1 / 60)
     }
-    assert.equal(battle.hp, dash ? 1000 : 885)
+    assert.equal(battle.hp, dash ? 1000 : 770)
   }
 })
 
@@ -261,7 +307,7 @@ test('outpost crossfire leaves time to respond but punishes standing still', () 
   const { battle, advance } = setup()
   const player = at(-6, 48)
 
-  advance(player, 5 * 60)
+  advance(player, 3 * 60)
   assert.ok(battle.hp > 0 && battle.hp < 500)
   advance(player, 3 * 60)
   assert.equal(battle.hp, 0)
@@ -292,7 +338,7 @@ test('Hammer phase thresholds, opening shot and full reset', () => {
     battle.update(player, 1 / 60)
   }
   assert.equal(boss.hammer.move, 'shot')
-  assert.equal(battle.hp, 780)
+  assert.equal(battle.hp, 560)
   boss.hp = 1000
   battle.respawn(true)
   assert.equal(boss.hp, 3500)
@@ -339,6 +385,116 @@ test('double stomp leaves time for two jumps, and rage shortens the warning', ()
       assert.equal(battle.hp, 200)
       assert.ok(Math.abs(hits[0] - wait) <= 1 / fps)
       assert.ok(Math.abs(hits[1] - hits[0] - gap) <= 1 / fps)
+    }
+  }
+})
+
+test('the citadel requests Hammer before capture while his combat stays locked', t => {
+  const { battle, bounds } = setup()
+  const { boss } = battle
+  const requests = []
+  const stream = createSentryStream({
+    scene: new Scene(), camera: new PerspectiveCamera(), bounds, targets: [boss]
+  })
+
+  t.mock.method(GLTFLoader.prototype, 'loadAsync', path => {
+    requests.push(path)
+    return new Promise(() => {})
+  })
+  stream.update(at(0, 220), 0)
+  assert.deepEqual(requests, ['/assets/hammer/lod1.glb'])
+  assert.equal(boss.deployed, false)
+  stream.dispose()
+})
+
+test('canyon feedback reports actual bullet damage at the impact location even for late targets', () => {
+  const feedback = createCombatFeedback(3)
+  const { battle } = setup({ recordHit: feedback.recordHit })
+  const unit = battle.groups[4].members[1]
+  const { id, position, size } = unit
+  const [first, second, last] = feedback.numbers
+
+  battle.hitEnemy('Bullet', battle.boss.id)
+  assert.equal(feedback.showing, false)
+  battle.hitEnemy('Bullet', id)
+  assert.equal(first.amount, 10)
+  assert.equal(first.id, id)
+  assert.equal(first.anchored, true)
+  assert.equal(first.position.y, position.y + size.y)
+  battle.hitEnemy('Bullet', id)
+  assert.equal(second.amount, 10)
+  unit.hp = 2
+  battle.hitEnemy('Bullet', id)
+  assert.equal(last.amount, 2)
+  position.z += 8
+  assert.equal(first.position.z, unit.home.z)
+  feedback.update(1)
+  assert.equal(feedback.showing, false)
+})
+
+test('patrol emitters follow animated LOD1 mounts and keep the same barrel through each flash', async () => {
+  for (const role of Object.keys(ROLES)) {
+    const file = readFileSync(new URL('../public/assets/' + role + '/lod1.glb', import.meta.url))
+    const { scene, animations } = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '')
+    const mixer = new AnimationMixer(scene)
+    const emitter = createPatrolEmitter(scene, role)
+    const first = new Vector3()
+    const point = new Vector3()
+    const paired = role === 'scout' || role === 'support'
+
+    mixer.clipAction(animations.find(({ name }) => name === 'Attack') ?? animations[0]).play()
+    mixer.update(.15)
+    emitter(first, false)
+    assert.ok(first.z > .5, role)
+    emitter(point, true)
+    assert.ok(first.equals(point), role)
+    emitter(point, true)
+    assert.ok(first.equals(point), role)
+    emitter(point, false)
+    assert.equal(first.distanceTo(point) > .1, paired, role)
+    scene.rotation.y = Math.PI
+    scene.position.set(2, 1, 4)
+    first.copy(point).applyEuler(scene.rotation).add(scene.position)
+    emitter(point, true)
+    assert.ok(first.distanceTo(point) < 1e-5, role)
+    scene.getObjectByName('Chest').position.y += .25
+    emitter(point, true)
+    assert.ok(first.distanceTo(point) > .2, role)
+  }
+})
+
+test('Guardian field stays fully deployed during walk and attack clips', async () => {
+  const file = readFileSync(new URL('../public/assets/guardian/lod1.glb', import.meta.url))
+  const { scene, animations } = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '')
+  const mixer = new AnimationMixer(scene)
+  const { battle } = setup()
+  const [{ shield }] = battle.groups[4].members
+  const barrier = scene.getObjectByName('Barrier')
+  const updateField = createGuardianField(scene, shield)
+  const origin = new Vector3()
+  const expected = new Vector3()
+  const contact = new Vector3()
+  const ray = new Ray()
+
+  scene.position.set(2, 1, 211)
+  scene.rotation.y = .7
+  barrier.getWorldPosition(expected)
+  updateField()
+  assert.equal(barrier.scale.x, 0)
+  shield.raise(scene.position, scene.rotation.y)
+  for (const name of ['Walk', 'Attack', 'Idle']) {
+    mixer.stopAllAction()
+    mixer.clipAction(animations.find(clip => clip.name === name)).play()
+    for (let frame = 0; frame < 60; frame++) {
+      mixer.update(1 / 60)
+      updateField()
+      barrier.getWorldPosition(origin)
+      assert.ok(origin.distanceTo(expected) < 1e-5)
+      assert.ok(Math.abs(barrier.scale.x - 1) < 1e-5)
+      ray.direction.subVectors(scene.position, origin).setY(0).normalize()
+      ray.origin.copy(origin).addScaledVector(ray.direction, -5)
+      assert.ok(shield.intersect(ray, contact))
+      assert.ok(contact.distanceTo(origin) < .04)
     }
   }
 })

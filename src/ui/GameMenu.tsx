@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react'
 
-import { type Battle } from '../ai/difficulty'
+import { DIFFICULTIES, type Battle } from '../ai/difficulty'
 import { BattleSetup } from './BattleSetup'
 import { DIFFICULTY_LABELS } from './difficultyLabels'
 import { type Settings } from '../storage/createGameStorage'
@@ -11,7 +11,6 @@ const SLIDERS = [
   { key: 'touchSensitivity', label: 'Чувствительность касаний', min: .5, max: 2, step: .1 },
   { key: 'sensitivity', label: 'Чувствительность мыши', min: .5, max: 2, step: .1 }
 ] as const
-
 
 type MenuProps = {
   missionTitle?: string
@@ -36,12 +35,21 @@ export const GameMenu = ({ missionTitle, robotName, onEditRobot, battle, onCaree
   const { sound } = settings
 
   if (page === 'battle') {
-    return <BattleSetup onContinue={onContinue} battle={battle} canContinue={canContinue} onNew={onNew} onBack={() => setPage('menu')} />
+    return <BattleSetup onContinue={onContinue} battle={{ count: battle.count, difficulty: settings.difficulty }} canContinue={canContinue} onNew={onNew} onBack={() => setPage('menu')} />
   }
   return <header className="pause-menu">
     {onMainMenu && <strong>{missionTitle ?? 'ASHFALL　/　1 × ' + battle.count} · {DIFFICULTY_LABELS[battle.difficulty]}</strong>}
     <h2>{editing ? 'Настройки' : onMainMenu ? 'Пауза' : 'VIBE ROBOTS'}</h2>
     {editing ? <>
+      <span>Сложность новых боёв</span>
+      <div role="group" aria-label="Сложность новых боёв">
+        {DIFFICULTIES.map(difficulty =>
+          <button key={difficulty} aria-pressed={settings.difficulty === difficulty}
+            onClick={() => onSettings({ ...settings, difficulty })}>
+            {DIFFICULTY_LABELS[difficulty]}
+          </button>
+        )}
+      </div>
       <button aria-pressed={sound} onClick={() => onSettings({ ...settings, sound: !sound })}>
         Звук · {sound ? 'Вкл' : 'Выкл'}
       </button>

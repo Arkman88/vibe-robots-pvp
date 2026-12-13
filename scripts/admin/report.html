@@ -16,29 +16,35 @@ h1 {{font-size:clamp(32px,6vw,52px);margin:32px 0 0;letter-spacing:-.04em}}
 p,article {{color:#b4c2cf}}
 p {{margin:4px 0 24px;font-size:14px}}
 section {{margin:14px 0 32px;flex-wrap:wrap}}
-article {{flex:1 1 190px;background:#19232d;padding:18px;border-radius:10px}}
-article div {{font-size:clamp(22px,4vw,32px);margin-top:8px}}
-b,td:nth-child(2) {{color:#ffc16e}}
-strong,td:nth-child(3) {{color:#69ded2}}
+article {{flex:1 1 360px;background:#19232d;padding:18px;border-radius:10px}}
+article div {{display:grid;grid-template-columns:104px 1fr 1fr;text-align:right;font-size:22px;margin-top:8px}}
+article span {{text-align:left;font-size:14px}}
+b,td:nth-child(2),td:nth-child(3) {{color:#ffc16e}}
+strong,td:nth-child(4),td:nth-child(5) {{color:#69ded2}}
 table {{width:100%;border-collapse:collapse;font-size:14px}}
 th,td {{text-align:right;padding:10px 4px;border-bottom:1px solid #293641}}
 th:first-child {{text-align:left;font-weight:500}}
-th:last-child {{width:45%}}
+th:last-child {{width:32%}}
+@media(max-width:620px) {{
+  tr > :last-child {{display:none}}
+  th,td {{font-size:12px;padding:9px 2px}}
+}}
 i {{display:block;background:#ffc16e;height:5px;margin:3px 0 3px 10px;border-radius:2px}}
 i+i {{background:#69ded2}}
 tbody tr:hover {{background:#19232d}}
 </style>
 <main>
-<header>VIBE ROBOTS <a href="/admin">Обновить</a></header>
+<header>VIBE ROBOTS <nav><a href="/admin" data-refresh>Обновить</a><a href="/admin">Выйти</a></nav></header>
 <h1>Посещения</h1>
 <p>Обновлено {updated} МСК · Данные обновляются каждую минуту</p>
 <b>Заходы на сайт</b>　<strong>Входы в игру</strong>
 <section>{cards}</section>
 <h2>По дням</h2>
-<p>За весь доступный период в журнале — <b>{site}</b> на сайт и <strong>{game}</strong> в игру.
-Повторные заходы учитываются. Вход в игру засчитывается после загрузки сцены.</p>
+<p>Все — каждое посещение. Уникальные — браузеры за период отдельно для сайта и игры.
+Старые записи и входы без доступа к хранилищу входят только в «Все».
+Прочерк означает, что для этих посещений нет идентификаторов. Полосы показывают все посещения.</p>
 <table>
-<thead><tr><th>Дата</th><th>Сайт</th><th>Игра</th><th aria-hidden="true"></th></tr></thead>
+<thead><tr><th>Дата</th><th>Сайт<br>все</th><th>Сайт<br>уник.</th><th>Игра<br>все</th><th>Игра<br>уник.</th><th aria-hidden="true"></th></tr></thead>
 <tbody>{rows}</tbody>
 </table>
 </main>

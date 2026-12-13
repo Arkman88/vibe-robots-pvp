@@ -414,8 +414,8 @@ test('canyon accepts campaign armor and module effects', () => {
     modules.update(1 / 60)
     battle.update(player, 1 / 60)
   }
-  assert.ok(modules.getSnapshot().barrier < 200)
-  assert.equal(battle.hp, 1100)
+  assert.equal(modules.getSnapshot().barrier, 0)
+  assert.equal(battle.hp, 1070)
 })
 
 test('campaign canyon keeps capture progress on respawn and unlocks the factory after Hammer', t => {

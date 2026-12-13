@@ -16,6 +16,7 @@ const hooks = registerHooks({
 })
 const { createArgusAmmo } = await import('../src/robots/argus/weapons/createArgusAmmo.ts')
 const { createCombatModules } = await import('../src/combat/createCombatModules.ts')
+const { createCanyonBattle } = await import('../src/combat/patrol/createCanyonBattle.ts')
 const { createDuel } = await import('../src/combat/createDuel.ts')
 const { createRobotAnimation } = await import('../src/robots/animation/createRobotAnimation.ts')
 const { createModuleRack } = await import('../src/robots/argus/createModuleRack.ts')
@@ -719,7 +720,7 @@ test('browser checkpoint restores an unfinished fight and keeps settings after c
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const values = new Map()
   const storage = createGameStorage(2)
-  const settings = { sound: false, sensitivity: 1.4, touchSensitivity: 1.7, musicVolume: 0, effectsVolume: .35 }
+  const settings = { difficulty: 'hard', sound: false, sensitivity: 1.4, touchSensitivity: 1.7, musicVolume: 0, effectsVolume: .35 }
   const pose = { x: 1, z: 3, yaw: 2.7 }
   const ammo = createArgusAmmo()
   const duel = createDuel(() => {}, 2)
@@ -747,7 +748,9 @@ test('browser checkpoint restores an unfinished fight and keeps settings after c
   })
   assert.equal(storage.load(), null)
   storage.saveSettings({ sound: false, sensitivity: 1.4 })
-  assert.deepEqual(storage.settings(), { ...settings, touchSensitivity: 1, musicVolume: .5, effectsVolume: 1 })
+  assert.deepEqual(storage.settings(), { ...settings, difficulty: 'normal', touchSensitivity: 1, musicVolume: .5, effectsVolume: 1 })
+  storage.saveSettings({ ...settings, difficulty: 'unknown' })
+  assert.equal(storage.settings().difficulty, 'normal')
   storage.saveSettings({ ...settings, effectsVolume: 1.5 })
   assert.deepEqual(storage.settings(), { ...settings, effectsVolume: 1 })
   assert.equal(storage.saveSettings(settings), true)
@@ -795,7 +798,7 @@ test('browser checkpoint restores an unfinished fight and keeps settings after c
   delete globalThis.localStorage
   assert.equal(storage.save(game), false)
   assert.equal(storage.load(), null)
-  assert.deepEqual(storage.settings(), { sound: true, sensitivity: 1, touchSensitivity: 1, musicVolume: .5, effectsVolume: 1 })
+  assert.deepEqual(storage.settings(), { difficulty: 'normal', sound: true, sensitivity: 1, touchSensitivity: 1, musicVolume: .5, effectsVolume: 1 })
 })
 
 test('restoring an enemy moves its collision box before the first frame', t => {
@@ -1596,4 +1599,58 @@ test('Argus exploration follows camera heading, resets at checkpoints and releas
   walker.start(248)
   walker.dispose()
   assert.equal(scene.children.length, 0)
+})
+
+test('guardian intercepts bullets and rockets aimed at allies until the field is depleted', t => {
+  const battle = createCanyonBattle(createAshfallBounds('canyon'))
+  const { members } = battle.groups[4]
+  const [guardian, scout] = members
+  const { shield } = guardian
+  const full = shield.energy
+  const sensor = new Object3D()
+  const camera = new PerspectiveCamera()
+  const hits = []
+  const aim = x => {
+    camera.position.set(x, 2.6, 203)
+    camera.lookAt(x, 2.6, 213)
+    sensor.position.copy(camera.position)
+  }
+
+  mockSounds(t)
+  const effects = createArgusEffects({
+    scene: new Scene(), sensor, aim: camera, district: new Object3D(), duel: battle, targets: members,
+    ammo: createArgusAmmo(), damage: battle.hitEnemy, audible: () => false, play() {},
+    onPrimaryHit: id => hits.push(id)
+  })
+  const shoot = () => {
+    effects.burst()
+    effects.endBurst()
+    effects.update(.11)
+  }
+
+  t.after(() => effects.dispose())
+  for (const unit of members) {
+    unit.ready = true
+  }
+  battle.update(new Vector3(0, 1, 203), 1 / 60)
+  aim(0)
+  shoot()
+  assert.equal(shield.energy, full - 10)
+  aim(scout.position.x)
+  shoot()
+  assert.equal(shield.energy, full - 20)
+  effects.launch()
+  for (let frame = 0; frame < 30; frame++) {
+    effects.update(1 / 60)
+  }
+  assert.equal(shield.energy, full - 68)
+  for (let shot = 0; shot < Math.ceil((full - 68) / 10); shot++) {
+    shoot()
+  }
+  assert.equal(shield.energy, 0)
+  assert.deepEqual(hits, [])
+  assert.ok(members.every(unit => unit.hp === unit.stats.hp))
+  shoot()
+  assert.equal(scout.hp, scout.stats.hp - 10)
+  assert.deepEqual(hits, [scout.id])
 })

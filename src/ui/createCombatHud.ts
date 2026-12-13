@@ -31,6 +31,7 @@ export const createCombatHud = (
   const targets = Array.from(feedback.incoming, () => ({
     warning: add('combat-direction'), bar: add('combat-bar'), point: new Vector3(), hp: -1, visible: false
   }))
+  const anchor = new Vector3()
   const labels = feedback.numbers.map(() => add('combat-number'))
   const directions = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ']
   let bearing = -1
@@ -111,15 +112,15 @@ export const createCombatHud = (
           const label = labels[i]
           const target = entry && targets[entry.id]
 
-          if (entry && label && target) {
-            const { point } = target
-            const { amount, life } = entry
-            const visible = life > 0 && target.visible
+          if (entry && label) {
+            const { amount, life, anchored, position } = entry
+            const point = anchored && life > 0 ? anchor.copy(position).project(camera) : target?.point
+            const visible = life > 0 && (anchored ? Math.abs(anchor.z) < 1 : target?.visible === true)
 
             if (label.hidden === visible) {
               label.hidden = !visible
             }
-            if (visible) {
+            if (visible && point) {
               const text = '−' + amount
               const x = ((i % 3) - 1) * 32
               const y = -42 - 90 * (1 - life)

@@ -1,4 +1,4 @@
-import { DIFFICULTIES, type Difficulty } from '../ai/difficulty'
+import { DEFAULT_DIFFICULTY, DIFFICULTIES, type Difficulty } from '../ai/difficulty'
 import { HALF_EXTENT } from '../maps/ashfall/ashfallLayout'
 import { MAGAZINE, RELOAD_SECONDS, REFILL_SECONDS, ROCKETS, type ArgusAmmo } from '../robots/argus/weapons/createArgusAmmo'
 import { ENEMY_MAX_HP, MAX_HP, type Health } from '../combat/createDuel'
@@ -8,6 +8,7 @@ const SETTINGS_KEY = 'vibe-robots-pvp.settings.v1'
 
 type Pose = { x: number, z: number, yaw: number }
 export type Settings = {
+  difficulty: Difficulty
   sound: boolean
   sensitivity: number
   touchSensitivity: number
@@ -54,11 +55,12 @@ export const createGameStorage = (capacity: number) => {
   return {
     settings(): Settings {
       const settings = read(SETTINGS_KEY)
-      const { musicVolume, effectsVolume, touchSensitivity } = settings ?? {}
+      const { difficulty, musicVolume, effectsVolume, touchSensitivity } = settings ?? {}
 
       if (typeof settings?.sound === 'boolean' && Number.isFinite(settings.sensitivity) &&
           settings.sensitivity >= .5 && settings.sensitivity <= 2) {
         return {
+          difficulty: DIFFICULTIES.includes(difficulty) ? difficulty : DEFAULT_DIFFICULTY,
           sound: settings.sound,
           sensitivity: settings.sensitivity,
           touchSensitivity: Number.isFinite(touchSensitivity) && touchSensitivity >= .5 && touchSensitivity <= 2
@@ -67,7 +69,7 @@ export const createGameStorage = (capacity: number) => {
           effectsVolume: Number.isFinite(effectsVolume) && effectsVolume >= 0 && effectsVolume <= 1 ? effectsVolume : 1
         }
       }
-      return { sound: true, sensitivity: 1, touchSensitivity: 1, musicVolume: .5, effectsVolume: 1 }
+      return { difficulty: DEFAULT_DIFFICULTY, sound: true, sensitivity: 1, touchSensitivity: 1, musicVolume: .5, effectsVolume: 1 }
     },
     saveSettings: (settings: Settings) => write(SETTINGS_KEY, settings),
     save: (game: SaveGame | null) => write(SAVE_KEY, game),

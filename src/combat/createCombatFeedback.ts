@@ -1,7 +1,9 @@
+import { Vector3 } from 'three'
+
 import { ENEMY_MAX_HP, MAX_HP, type Health } from './createDuel'
 
 export const createCombatFeedback = (count = 1) => {
-  const numbers = Array.from({ length: 12 }, () => ({ amount: 0, life: 0, id: 0 }))
+  const numbers = Array.from({ length: 12 }, () => ({ amount: 0, life: 0, id: 0, anchored: false, position: new Vector3() }))
   const enemyHp = Array.from({ length: count }, () => ENEMY_MAX_HP)
   const incoming = new Float32Array(count)
   let index = 0
@@ -10,8 +12,26 @@ export const createCombatFeedback = (count = 1) => {
   let recoil = 0
   let hit = 0
 
+  const recordHit = (id: number, amount: number, position?: Vector3, height = 0) => {
+    const entry = numbers[index]
+
+    if (entry && amount > 0) {
+      showing = true
+      entry.id = id
+      entry.amount = amount
+      entry.life = 1
+      entry.anchored = Boolean(position)
+      if (position) {
+        entry.position.copy(position)
+        entry.position.y += height
+      }
+      index = (index + 1) % numbers.length
+      hit = 1
+    }
+  }
+
   return {
-    numbers,
+    numbers, recordHit,
     get showing() {
       return showing
     },
@@ -28,16 +48,8 @@ export const createCombatFeedback = (count = 1) => {
     record({ player, enemies }: Health, id: number) {
       const enemy = enemies[id] ?? 0
       const previous = enemyHp[id] ?? ENEMY_MAX_HP
-      const entry = numbers[index]
 
-      if (enemy < previous && entry) {
-        showing = true
-        entry.id = id
-        entry.amount = previous - enemy
-        entry.life = 1
-        index = (index + 1) % numbers.length
-        hit = 1
-      }
+      recordHit(id, previous - enemy)
       if (player < playerHp) {
         incoming[id] = 1
       }

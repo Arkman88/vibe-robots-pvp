@@ -1,3 +1,4 @@
+import { PATROL_SHOTS } from '../robots/patrolShots'
 import { ROBOT_ASSETS } from '../robots/robotCatalog'
 
 type PreviewSocket = {
@@ -32,10 +33,7 @@ const support: PreviewModel = {
   model: '/assets/support/support.glb',
   wreck: '/assets/support/wreck.glb',
   metersPerCycle: 1.17,
-  shots: [
-    { node: 'Pod_L', offset: [0, -1.049, 0] },
-    { node: 'Pod_R', offset: [0, -1.049, 0] }
-  ],
+  shots: PATROL_SHOTS.support,
   recoilTracks: ['Chest.position', 'Chest.quaternion', 'Pod_L.quaternion', 'Pod_R.quaternion']
 }
 
@@ -66,7 +64,7 @@ const sniper: PreviewModel = {
   model: '/assets/sniper/sniper.glb',
   wreck: '/assets/sniper/wreck.glb',
   metersPerCycle: 1.02,
-  shots: [{ node: 'Front', offset: [0, -3.72, 0] }],
+  shots: PATROL_SHOTS.sniper,
   heavyPulse: true,
   framing: { centerZ: 1.18, fov: 48 },
   recoilTracks: ['Chest.position', 'Front.position', 'Front.quaternion']
@@ -104,7 +102,7 @@ const hammer: PreviewModel = {
   model: '/assets/hammer/hammer.glb',
   wreck: '/assets/hammer/wreck.glb',
   metersPerCycle: 1.46,
-  shots: [{ node: 'Front', offset: [0, -2.7, 0] }],
+  shots: PATROL_SHOTS.hammer,
   heavyPulse: true,
   framing: { centerZ: .55, fov: 64 },
   recoilTracks: [

@@ -3,7 +3,7 @@ import { type Box3, Ray, type Intersection, type Object3D, type PerspectiveCamer
 import { createAssaultBeam } from '../../createAssaultBeam'
 import { ROBOT_ASSETS, type Robot } from '../../robotCatalog'
 import { argusSoundUrl } from '../../../audio/argusSoundUrl'
-import { type Duel } from '../../../combat/createDuel'
+import { type Attack, type Duel } from '../../../combat/createDuel'
 import { type ArgusAmmo, ROCKETS } from './createArgusAmmo'
 import { PRIMARY_WEAPONS } from './primaryWeapons'
 import { createArgusTracer } from './createArgusTracer'
@@ -17,9 +17,14 @@ const IMPACT_VOLUME = .7
 const FLIGHT_SPEED = 32
 const TRAIL_SPACING = .32
 
+type Shield = {
+  intersect: (ray: Ray, point: Vector3) => boolean
+  absorb: (attack: Attack, contact: Vector3) => void
+}
+
 type EffectsOptions = {
   duel: Pick<Duel, 'enemyHp' | 'over'> & Partial<Pick<Duel, 'start'>>
-  targets: readonly { id: number, hitbox: Box3, incomingRocket?: (seconds: number) => void }[]
+  targets: readonly { id: number, hitbox: Box3, shield?: Shield, incomingRocket?: (seconds: number) => void }[]
   ammo: ArgusAmmo
   scene: Scene
   robot?: Robot
@@ -75,16 +80,21 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
 
   const closestTarget = (ray: Ray, limit: number) => {
     let nearest = limit
-    let closest: typeof targets[number] | undefined
+    let closest: typeof targets[number] | Shield | undefined
 
     for (const target of targets) {
-      if (duel.enemyHp(target.id) > 0 && ray.intersectBox(target.hitbox, candidate)) {
-        const distance = ray.origin.distanceTo(candidate)
+      if (duel.enemyHp(target.id) > 0) {
+        const { shield, hitbox } = target
+        const blocked = shield?.intersect(ray, candidate)
 
-        if (distance < nearest) {
-          nearest = distance
-          closest = target
-          contact.copy(candidate)
+        if (blocked || ray.intersectBox(hitbox, candidate)) {
+          const distance = ray.origin.distanceTo(candidate)
+
+          if (distance < nearest) {
+            nearest = distance
+            closest = blocked ? shield : target
+            contact.copy(candidate)
+          }
         }
       }
     }
@@ -120,12 +130,16 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
       destination.copy(contact)
       normal.copy(ray.direction).negate()
       if (launchPoint === undefined) {
-        damage(attack, target.id)
-        if (attack === weapon) {
-          onPrimaryHit?.(target.id, contact)
+        if ('absorb' in target) {
+          target.absorb(attack, contact)
+        } else {
+          damage(attack, target.id)
+          if (attack === weapon) {
+            onPrimaryHit?.(target.id, contact)
+          }
         }
         trigger(armorHit)
-      } else {
+      } else if ('id' in target) {
         target.incomingRocket?.(launchPoint.distanceTo(destination) / FLIGHT_SPEED)
       }
       return launchPoint === undefined
@@ -311,7 +325,11 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
             normal.copy(direction).negate()
             particles.explode(contact, normal, true)
             trigger(impact, contact)
-            damage('Rocket', direct.id)
+            if ('absorb' in direct) {
+              direct.absorb('Rocket', contact)
+            } else {
+              damage('Rocket', direct.id)
+            }
             trigger(armorHit)
           } else if (travel >= remaining) {
             mesh.visible = false

@@ -69,8 +69,8 @@ export const Hangar = ({ mode, asset, profile: { xp, badges, argus: { loadout, d
             {automatic ? 'Удерживай для очереди' : 'Один импульс за нажатие'} · интервал {interval.toLocaleString('ru')} с<br />
             Перезарядка {RELOAD_SECONDS} с · Второе действие — ракеты</p>
           <h3>Навесы　·　Энергия {ENERGY - balance} / {ENERGY}</h3>
-          {duelCleared === false && <small>Победи в дуэли, чтобы открыть плечевые навесы.</small>}
-          {MODULE_IDS.map(id => {
+          {duelCleared === false && <small>Освободи базу, чтобы открыть плечевые навесы.</small>}
+          {MODULE_IDS.filter(id => blitzCleared || id !== 'Capacitor').map(id => {
             const item = MODULES[id]
             const installed = modules.includes(id)
   
@@ -84,7 +84,6 @@ export const Hangar = ({ mode, asset, profile: { xp, badges, argus: { loadout, d
             </button>
           })}
           {balance < 0 && <small role="alert">Не хватает {Math.abs(balance)} энергии. Сними один навес.</small>}
-          {!blitzCleared && <small>«Конденсатор» откроется за победу в миссии «Захват завода».</small>}
         </> : <>
           <h3>Свободно очков　·　{available}</h3>
           <p>Каждые {XP_PER_LEVEL} XP в сюжете дают одно очко. Сейчас {xp} XP.</p>

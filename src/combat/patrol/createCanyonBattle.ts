@@ -1,12 +1,13 @@
 import { Box3, Vector3 } from 'three'
 
-import { MODULES } from '../../career/modules'
-import { PRIMARY_WEAPONS } from '../../robots/argus/weapons/primaryWeapons'
+import { DEFAULT_DIFFICULTY, type Difficulty } from '../../ai/difficulty'
 import { type Attack, MAX_HP } from '../createDuel'
 import { GROUND_Y } from '../../maps/ashfall/ashfallLayout'
 import { type createAshfallBounds } from '../../maps/ashfall/createAshfallBounds'
 import { canyonHeight } from '../../maps/canyon/canyonHeight'
 import { APPROACH, MEDIC } from '../../maps/canyon/canyonLayout'
+import { canyonDamage } from './canyonDamage'
+import { createGuardianShield } from './createGuardianShield'
 import { createHammerCombat } from './createHammerCombat'
 import { CANYON_SQUADS, ROLES } from './canyonSquads'
 
@@ -16,21 +17,30 @@ const POINTS = [APPROACH[0], APPROACH[1], APPROACH[2]] as const
 const PATROL_PACE = .25
 const GUARDS = [1, 3, 4]
 
-type BattleOptions = { maxHp?: number, absorb?: (damage: number) => number }
+export type BattleOptions = {
+  difficulty?: Difficulty
+  maxHp?: number
+  absorb?: (damage: number) => number
+  recordHit?: (id: number, amount: number, position: Vector3, height: number) => void
+}
 
-export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, absorb }: BattleOptions = {}) => {
+export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, difficulty = DEFAULT_DIFFICULTY, absorb, recordHit }: BattleOptions = {}) => {
+  const damageScale = { easy: .75, normal: 1, hard: 1.2 }[difficulty]
+  let nextId = 0
   const groups = CANYON_SQUADS.map(({ name, members }, group) => ({
     group, name, alert: false, members: members.map(([role, x, z, patrolX]) => {
+      const id = nextId++
       const stats = ROLES[role]
       const size = role === 'hammer' ? new Vector3(4.5, 4.8, 4.5)
         : role === 'guardian' ? new Vector3(3.5, 3.7, 2.5) : new Vector3(2.25, 3, 2.1)
 
       return {
         hammer: role === 'hammer' ? createHammerCombat(bounds) : undefined,
-        id: 0, group, role, stats, deployed: role !== 'hammer', hp: Number(stats.hp), ready: false, hitbox: new Box3(), size,
+        id, group, role, stats, deployed: role !== 'hammer', hp: Number(stats.hp), ready: false, hitbox: new Box3(), size,
         home: location(x, z), position: location(x, z), patrol: location(patrolX ?? x, z),
         outbound: true, yaw: Math.PI, walkScale: 0, cooldown: 1, charge: 0, flash: 0,
-        shielded: false, repairTarget: -1, aim: new Vector3(), waypoint: new Vector3(), replan: 0
+        shield: role === 'guardian' ? createGuardianShield(id, recordHit) : undefined,
+        repairTarget: -1, aim: new Vector3(), waypoint: new Vector3(), replan: 0
       }
     })
   }))
@@ -40,8 +50,11 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, absorb }: B
   const offset = new Vector3()
   const center = new Vector3()
   const retreat = new Vector3()
+  const cover = new Vector3()
   let hp = maxHp
-  const takeDamage = (amount: number) => {
+  const takeDamage = (base: number, scale = damageScale) => {
+    const amount = Math.round(base * scale)
+
     if (amount > 0) {
       hp = Math.max(0, hp - (absorb?.(amount) ?? amount))
     }
@@ -70,7 +83,6 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, absorb }: B
     unit.outbound = true
     unit.walkScale = 0
     unit.repairTarget = -1
-    unit.shielded = false
     unit.yaw = Math.PI
   }
   const advance = (unit: typeof targets[number], destination: Vector3, delta: number, pace = 1) => {
@@ -101,10 +113,7 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, absorb }: B
     }
   }
 
-  targets.forEach((unit, id) => {
-    unit.id = id
-    resetPosition(unit)
-  })
+  targets.forEach(resetPosition)
 
   return {
     targets, groups, boss,
@@ -136,12 +145,13 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, absorb }: B
       const squad = unit && groups[unit.group]
 
       if (unit && squad && unit.deployed && unit.ready && unit.hp > 0 && hp > 0 && finished() === false) {
-        const damage = attack === 'Rocket' ? 48 : attack === 'Satellite' ? MODULES.Satellite.damage :
-          attack === 'Pulse' ? PRIMARY_WEAPONS.Pulse.damage : 10
+        const amount = Math.min(unit.hp, canyonDamage(attack))
 
         alertGroup(squad)
-        unit.hp = Math.max(0, unit.hp - (unit.shielded ? Math.ceil(damage * .3) : damage))
+        unit.hp -= amount
+        recordHit?.(id, amount, unit.position, unit.size.y)
         if (unit.hp === 0) {
+          unit.shield?.lower()
           unit.hitbox.makeEmpty()
         }
       }
@@ -161,6 +171,7 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, absorb }: B
             unit.hp = unit.stats.hp
             unit.deployed = unit.role !== 'hammer'
           }
+          unit.shield?.lower(restart)
           resetPosition(unit)
         }
       }
@@ -204,7 +215,6 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, absorb }: B
 
               unit.walkScale = 0
               unit.flash = Math.max(0, unit.flash - delta)
-              unit.shielded = Boolean(guardian && guardian !== unit && guardian.position.distanceToSquared(position) <= 12 ** 2)
               if (fighting && unit.hammer) {
                 takeDamage(unit.hammer.update(unit, player, visible, delta))
                 if (unit.hammer.chasing) {
@@ -229,11 +239,26 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, absorb }: B
                         ally.hp = Math.min(ally.stats.hp, ally.hp + 26)
                       }
                     } else if (visible && hit) {
-                      takeDamage(stats.damage)
+                      if ('maxHpFraction' in stats) {
+                        takeDamage(maxHp * stats.maxHpFraction, 1)
+                      } else {
+                        takeDamage(stats.damage)
+                      }
                     }
                   }
                 } else {
-                  if (role === 'sniper' && visible && distance < 13) {
+                  if (guardian?.shield?.active && guardian !== unit) {
+                    const side = guardian.home.x - home.x
+                    const depth = home.z - guardian.home.z
+                    const { yaw } = guardian
+
+                    cover.copy(guardian.position)
+                    cover.x += side * Math.cos(yaw) - depth * Math.sin(yaw)
+                    cover.z -= side * Math.sin(yaw) + depth * Math.cos(yaw)
+                    if (position.distanceToSquared(cover) > .09) {
+                      advance(unit, cover, delta)
+                    }
+                  } else if (role === 'sniper' && visible && distance < 13) {
                     retreat.subVectors(position, player).setY(0).setLength(5).add(position)
                     if (bounds.routes.walkable(position, retreat)) {
                       advance(unit, retreat, delta)
@@ -276,6 +301,14 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, absorb }: B
                 } else if (!home.equals(patrol)) {
                   unit.outbound = !unit.outbound
                   unit.replan = 0
+                }
+              }
+              if (unit.shield) {
+                if (fighting && unit.shield.energy > 0) {
+                  unit.yaw = Math.atan2(player.x - position.x, player.z - position.z)
+                  unit.shield.raise(position, unit.yaw)
+                } else {
+                  unit.shield.lower()
                 }
               }
               center.copy(position)

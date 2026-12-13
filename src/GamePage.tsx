@@ -1,6 +1,7 @@
 import { lazy, Suspense, useLayoutEffect, useState } from 'react'
 
 import { ENEMY_MAX_HP, MAX_HP } from './combat/createDuel'
+import { lockFullscreenEscape } from './ui/lockFullscreenEscape'
 import { RotationPrompt } from './ui/RotationPrompt'
 import { watchGameOrientation } from './ui/watchGameOrientation'
 import argus from '../art/renders/Nvidra-Argus.png'
@@ -30,6 +31,8 @@ const GameSession = ({ onLeave }: SessionProps) => {
   const [touchMode] = useState(() => matchMedia('(pointer: coarse)').matches)
   const [portrait] = useState(() => matchMedia('(orientation: portrait)'))
   const [blocked, setBlocked] = useState(touchMode && portrait.matches)
+
+  useLayoutEffect(lockFullscreenEscape, [])
 
   useLayoutEffect(() => {
     if (touchMode) {
@@ -70,12 +73,9 @@ export const GamePage = () => {
 
   return <main className="game-page">
     <nav aria-label="Разделы страницы">
-      <strong>
-        <svg width="34" height="24" viewBox="0 0 34 24" fill="currentColor" aria-hidden="true">
-          <path d="M0 2h8l7 13-4 7zm11 0h8l4 7-4 7zm15 0h8L23 22h-8z" />
-        </svg>
-        DESERT WALKER
-      </strong>
+      <svg width="34" height="24" viewBox="0 0 34 24" fill="currentColor" aria-hidden="true">
+        <path d="M0 2h8l7 13-4 7zm11 0h8l4 7-4 7zm15 0h8L23 22h-8z" />
+      </svg>
       <a href="#about">Об игре</a>
       <a href="#controls">Управление</a>
     </nav>

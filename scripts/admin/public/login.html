@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вход в статистику · Vibe Robots</title>
+<style>
+body {margin:0;background:#0e141a;color:#eef3f7;font:16px/1.5 system-ui,sans-serif}
+form {max-width:360px;margin:12vh auto;padding:32px;background:#19232d;border-radius:16px}
+small {font:bold 14px monospace;letter-spacing:2px;color:#69ded2}
+input,button {box-sizing:border-box;width:100%;padding:12px;font:inherit;border-radius:6px}
+input {margin:6px 0 18px;background:#0e141a;color:inherit;border:1px solid #526576}
+button {background:#ffc16e;color:#12171b;border:0;font-weight:bold;cursor:pointer}
+button:disabled {opacity:.6}
+[role=alert] {color:#ffb6a0}
+header nav {display:flex;gap:6px}
+</style>
+<form method="post">
+<small>VIBE ROBOTS</small>
+<h1>Статистика</h1>
+<label>Логин<input name="username" value="admin" autocomplete="username" autocapitalize="none" required></label>
+<label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>
+<button disabled>Войти</button>
+<p role="alert">Для входа требуется JavaScript. Если кнопка неактивна, обновите страницу.</p>
+</form>
+<script type="module" src="/admin/login.js"></script>
+</html>

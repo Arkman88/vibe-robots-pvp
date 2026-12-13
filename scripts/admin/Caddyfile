@@ -3,12 +3,28 @@ handle @admin {
     header {
         Cache-Control "private, no-store"
         X-Robots-Tag "noindex, nofollow"
-        Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+        Content-Security-Policy "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     }
-    basicauth {
-        import /etc/caddy/vibe-admin.auth
+    handle /admin/report {
+        basicauth {
+            import /etc/caddy/vibe-admin.auth
+        }
+        root * /var/lib/vibe-admin
+        rewrite * /report.html
+        file_server
     }
-    root * /var/lib/vibe-admin
-    rewrite * /report.html
-    file_server
+    handle /admin/login.js {
+        root * /opt/vibe-admin/admin/public
+        rewrite * /login.js
+        file_server
+    }
+    @login path /admin /admin/
+    handle @login {
+        root * /opt/vibe-admin/admin/public
+        rewrite * /login.html
+        file_server
+    }
+    handle {
+        respond 404
+    }
 }

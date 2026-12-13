@@ -31,10 +31,20 @@ now = datetime(2026, 12, 13, 0, 1, tzinfo=MOSCOW)
 lines = [dumps(dict(status=status, ts=(now - timedelta(days=age)).timestamp()))
          for age, status in [(0, 204), (6, 202), (7, 204), (29, 202), (30, 204)]]
 html = render(lines, now)
-assert 'Сегодня<div><b>1</b><strong>0</strong>' in html
-assert '7 дней<div><b>1</b><strong>1</strong>' in html
-assert '30 дней<div><b>2</b><strong>2</strong>' in html
-assert '13.12.2026' in html and '13.11.2026' not in html
+assert 'Сегодня<div><span>Все</span><b>1</b><strong>0</strong>' in html
+assert '7 дней<div><span>Все</span><b>1</b><strong>1</strong>' in html
+assert '30 дней<div><span>Все</span><b>2</b><strong>2</strong>' in html
+assert '13.12.26' in html and '13.11.26' not in html
+assert 'Уникальные</span><b>—</b><strong>—</strong>' in html
+events = [(0, 204, 'a'), (0, 204, 'a'), (1, 204, 'a'), (1, 202, 'a'),
+          (1, 202, 'b'), (7, 204, 'b'), (7, 202, 'b'), (1, 204, 'x')]
+identified = [dumps(dict(status=status, ts=(now - timedelta(days=age)).timestamp(),
+                         resp_headers={'X-Visitor': [letter * 32]})) for age, status, letter in events]
+cards = render(identified, now).split('<article>')
+assert 'Уникальные</span><b>1</b><strong>0</strong>' in cards[1]
+assert 'Уникальные</span><b>1</b><strong>2</strong>' in cards[2]
+assert 'Уникальные</span><b>2</b><strong>2</strong>' in cards[3]
+assert 'a' * 32 not in ''.join(cards)
 print('ok')
 `], { encoding: 'utf8' })
 

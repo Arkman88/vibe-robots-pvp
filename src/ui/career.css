@@ -6,7 +6,7 @@
 .career article strong { float: right; letter-spacing: .05em; }
 .career-next { border-color: #527281; color: #c1d8df; }
 .career p { min-height: 0; margin: 6px 0 0; }
-.career h3 { margin-top: 14px; }
+.career .battle-actions { display: grid; }
 .career-hint {
   position: absolute;
   top: 18%;
@@ -22,6 +22,4 @@
 @media (max-height: 500px) {
   .pause-menu.career { gap: 6px; }
   .career article, .career-next { margin-top: 5px; padding: 7px; }
-  .career h3 { margin-top: 6px; }
 }
-.career [aria-label="Миссии главы"] { margin-top: 12px; }

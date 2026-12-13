@@ -8,6 +8,9 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { createImpactParticles } from '../../effects/createImpactParticles'
 import { type createAshfallBounds } from '../../maps/ashfall/createAshfallBounds'
 import { type Sentry } from './createCanyonBattle'
+import { createGuardianField } from './createGuardianField'
+import { SHIELD_ENERGY } from './createGuardianShield'
+import { createPatrolEmitter } from './createPatrolEmitter'
 import { hammerPhase } from './hammerPhase'
 import { type PatrolRole } from './canyonSquads'
 
@@ -60,6 +63,8 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
   }
   const attach = (unit: Sentry, { scene: root, animations }: GLTF) => {
     const model = clone(root)
+    const updateField = unit.shield && createGuardianField(model, unit.shield)
+    const emitter = createPatrolEmitter(model, unit.role)
     const mixer = new AnimationMixer(model)
     const clips = new Map(animations.map(clip => [clip.name, mixer.clipAction(clip)]))
     const beam = new Mesh(geometry, new MeshBasicMaterial())
@@ -91,13 +96,13 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
     labels.append(tag)
     return {
       update(delta: number, player: Vector3) {
-        const { position, role, charge, flash, repairTarget, aim, walkScale, yaw, hp, stats, shielded, hammer } = unit
+        const { position, charge, flash, repairTarget, aim, walkScale, yaw, hp, stats, shield, hammer } = unit
         const repairing = repairTarget >= 0
         const stomp = hammer?.stomping
         const recovering = hammer?.move === 'repeat' && hammer.windup - charge < STOMP_RECOVERY_SECONDS
         const dash = hammer?.move === 'dash'
         const action = !dash && (charge > 0 || flash > 0) ? stomp ? 'Stomp' : 'Attack'
-          : walkScale > 0 ? 'Walk' : role === 'guardian' ? 'Shield' : 'Idle'
+          : walkScale > 0 ? 'Walk' : 'Idle'
         const next = clips.get(action)
         const distance = player.distanceToSquared(position)
 
@@ -129,17 +134,22 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
         model.visible = hp > 0 && distance <= 48 ** 2
         if (model.visible) {
           elapsed += delta
-          if (distance < 24 ** 2 || elapsed >= .1) {
+          if (shield || distance < 24 ** 2 || elapsed >= .1) {
             mixer.update(elapsed)
             elapsed = 0
+            updateField?.()
           }
         }
         beam.visible = model.visible && !stomp && (charge > 0 || flash > 0)
         if (beam.visible) {
           const width = dash ? .22 : charge > 0 ? .032 : .14
 
-          point.copy(position)
-          point.y += unit.size.y * .62
+          if (dash) {
+            point.copy(position)
+            point.y += unit.size.y * .62
+          } else {
+            emitter(point, flash > 0)
+          }
           end.copy(aim)
           end.y += 1.45
           beam.position.lerpVectors(point, end, .5)
@@ -154,11 +164,18 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
           !bounds.clearPath(player, position)
         if (!tag.hidden) {
           const warning = charge > 0 ? repairing ? 'Ремонт' : hammer?.warning ?? 'Уходи!' : ''
-          const text = (shielded ? 'Щит · ' : '') + stats.name + ' ' + hp + ' ' + warning
+          const energy = shield?.active ? ' · Щит ' + shield.energy + '/' + SHIELD_ENERGY : ''
+          const text = unit.deployed
+            ? stats.name + ' ' + hp + energy + ' ' + warning
+            : stats.name + ' · Захвати все точки'
 
           tag.style.left = (point.x + 1) * 50 + '%'
           tag.style.top = (1 - point.y) * 50 + '%'
           if (last !== text) {
+            if (shield) {
+              tag.classList.toggle('shield-active', shield.active)
+              tag.style.setProperty('--energy', shield.energy / SHIELD_ENERGY * 100 + '%')
+            }
             tag.textContent = text
             tag.style.setProperty('--hp', hp / stats.hp * 100 + '%')
             last = text
@@ -166,6 +183,7 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
         }
       },
       dispose() {
+        unit.shield?.lower()
         unit.ready = false
         unit.hitbox.makeEmpty()
         tag.remove()
@@ -200,7 +218,7 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
         const instance = live.get(unit)
         const near = Math.abs(home.z - player.z) < (instance ? 61 : 52)
 
-        if (unit.deployed && hp > 0 && near) {
+        if (hp > 0 && near) {
           const slot = assets.get(role)
 
           needed.add(role)

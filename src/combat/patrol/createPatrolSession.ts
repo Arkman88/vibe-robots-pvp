@@ -9,7 +9,7 @@ import { MEDIC } from '../../maps/canyon/canyonLayout'
 import { createArgusAmmo } from '../../robots/argus/weapons/createArgusAmmo'
 import { createArgusEffects } from '../../robots/argus/weapons/createArgusEffects'
 import { ROLES } from './canyonSquads'
-import { createCanyonBattle } from './createCanyonBattle'
+import { type BattleOptions, createCanyonBattle } from './createCanyonBattle'
 import { createSentryStream } from './createSentryStream'
 
 export type PatrolOptions = {
@@ -21,7 +21,7 @@ type SessionOptions = PatrolOptions & {
   scene: Scene
   camera: PerspectiveCamera
   bounds: ReturnType<typeof createAshfallBounds>
-  campaign?: { ammo: ReturnType<typeof createArgusAmmo>, maxHp: number, absorb: (amount: number) => number }
+  campaign?: BattleOptions & { ammo: ReturnType<typeof createArgusAmmo> }
   sensor: Object3D
 }
 
@@ -85,12 +85,13 @@ export const createPatrolSession = ({ scene, camera, bounds, terrain, labels, re
         const warning = battle.groups.find(group => group.alert && group.members.some(unit => unit.hp > 0))
         const alert = warning ? ' · Тревога — ' + warning.name : ''
         const ammoText = gunTime ? 'Перезарядка ' + gunTime : 'Патроны ' + rounds
-        const message = direction + guards?.name + ' · ' + distance + ' м · ' + task + supply + alert
+        const locked = objective && boss?.ready && position.z > objective.z + 3
+        const message = (locked ? 'Молот защищён · Захвати точку ' : '') + direction + guards?.name + ' · ' + distance + ' м · ' + task + supply + alert
 
         refresh = .12
         report(over ? victory ? 'Цитадель освобождена' : 'Аргус уничтожен' :
           error || (campaign ? message : message + ' · ' + ammoText + ' · Ракеты ' + rockets),
-        hp, boss?.ready && !over ? boss.hp : undefined, over)
+        hp, boss?.deployed && boss.ready && !over ? boss.hp : undefined, over)
       }
     },
     dispose() {

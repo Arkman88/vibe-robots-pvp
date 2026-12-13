@@ -256,8 +256,11 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
         }
         locked = captured
       }
-      const escape = ({ code, repeat }: KeyboardEvent) => {
-        if (code === 'Escape' && repeat === false && locked === false) {
+      const escape = (event: KeyboardEvent) => {
+        const { code, repeat } = event
+
+        if (code === 'Escape' && repeat === false) {
+          event.preventDefault()
           pause()
         }
       }
@@ -493,14 +496,12 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             feedback.reset(saved?.health, stats.maxHp)
             ammo.reset(saved?.ammo, stats.weapon)
             if (canyon && sensor) {
-              const scale = { easy: .75, normal: 1, hard: 1.2 }[difficulty]
-
               if (retry && patrol) {
                 patrol.battle.respawn(false)
               } else {
                 patrol = createPatrolSession({
                   scene, camera, bounds, terrain: world, labels: tags, sensor,
-                  campaign: { ammo, maxHp: stats.maxHp, absorb: amount => modules.absorb(Math.round(amount * scale)) },
+                  campaign: { ammo, difficulty, recordHit: feedback.recordHit, maxHp: stats.maxHp, absorb: modules.absorb },
                   report: (message, hp, boss) => {
                     const encounter = patrol?.battle
 
@@ -756,7 +757,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
         }}>
         {touch ? 'Ⅱ' : 'Ⅱ　ESC'}
       </button>}
-    {status === '' && careerOpen && asset && <CareerMenu asset={asset} difficulty={battle.difficulty} outcome={outcome}
+    {status === '' && careerOpen && asset && <CareerMenu asset={asset} difficulty={settings.difficulty} outcome={outcome}
       onBack={outcome ? returnToMenu : () => setCareerOpen(false)}
       onStart={(difficulty, id, loadout, mission) => restart.current?.({ difficulty, count: CAMPAIGN[mission].count }, undefined, id, loadout, mission)} />}
     {menu === 'checkpoint' && <header className="pause-menu">
@@ -767,7 +768,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
     {status === '' && menu === 'result' && careerOpen === false && <header className="pause-menu">
       <strong>ASHFALL　/　СХВАТКА</strong>
       <h2 role="status">{health.player === 0 ? 'Поражение' : 'Победа'}</h2>
-      <button className="resume" onClick={() => restart.current?.(battle)}>Начать заново</button>
+      <button className="resume" onClick={() => restart.current?.({ ...battle, difficulty: settings.difficulty })}>Начать заново</button>
       <button onClick={() => setMenu('main')}>В главное меню</button>
     </header>}
     {status === '' && asset && (!robotProfile || editingRobot) && <RobotSetup asset={asset} profile={robotProfile}

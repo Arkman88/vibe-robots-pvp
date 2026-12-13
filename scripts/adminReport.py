@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from visits import MOSCOW, summarize
+from visits import MOSCOW, Visits, summarize
 
 
 def entries(directory):
@@ -13,6 +13,14 @@ def entries(directory):
 
         with reader(path, 'rt', encoding='utf-8') as stream:
             yield from stream
+
+
+def card(title, summary):
+    site = summary['site']
+    game = summary['game']
+
+    return (f'<article>{title}<div><span>Все</span><b>{site.total}</b><strong>{game.total}</strong></div>'
+            f'<div><span>Уникальные</span><b>{site.unique}</b><strong>{game.unique}</strong></div></article>')
 
 
 def render(lines, now):
@@ -25,23 +33,32 @@ def render(lines, now):
     template = Path(__file__).with_name('admin').joinpath('report.html').read_text(encoding='utf-8')
 
     for title, length in periods:
-        site = sum(daily[day]['site'] for day in days[:length])
-        game = sum(daily[day]['game'] for day in days[:length])
+        summary = {'site': Visits(), 'game': Visits()}
 
-        cards.append(f'<article>{title}<div><b>{site}</b><strong>{game}</strong></div></article>')
+        for day in days[:length]:
+            for event, combined in summary.items():
+                counts = daily[day][event]
 
-    peak = max(1, *(daily[day][event] for day in days for event in ('site', 'game')))
+                combined.total += counts.total
+                combined.visitors.update(counts.visitors)
+
+        cards.append(card(title, summary))
+
+    cards.append(card('Весь журнал', totals))
+    peak = max(1, *(daily[day][event].total for day in days for event in ('site', 'game')))
 
     for day in days:
         site = daily[day]['site']
         game = daily[day]['game']
 
-        rows.append(f'<tr><th scope="row">{day:%d.%m.%Y}</th><td>{site}</td><td>{game}</td>'
-                    f'<td aria-hidden="true"><i style="width:{site / peak:.2%}"></i>'
-                    f'<i style="width:{game / peak:.2%}"></i></td></tr>')
+        rows.append(f'<tr><th scope="row">{day:%d.%m.%y}</th>'
+                    f'<td>{site.total}</td><td>{site.unique}</td>'
+                    f'<td>{game.total}</td><td>{game.unique}</td>'
+                    f'<td aria-hidden="true"><i style="width:{site.total / peak:.2%}"></i>'
+                    f'<i style="width:{game.total / peak:.2%}"></i></td></tr>')
 
     return template.format(updated=now.strftime('%d.%m.%Y в %H:%M'), cards=''.join(cards),
-                           rows=''.join(rows), site=totals['site'], game=totals['game'])
+                           rows=''.join(rows))
 
 
 def publish(directory, target):
