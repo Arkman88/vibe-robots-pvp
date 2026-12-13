@@ -1,10 +1,12 @@
 import { BoxGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, type Scene, type Vector3 } from 'three'
 
 import { GROUND_Y, SPAWNS } from '../maps/ashfall/ashfallLayout'
+import { FACTORY } from '../maps/ashfall/outskirts'
+import { type Mission } from './campaign'
 import { MODULES, type ModuleId } from './modules'
 
 export const BOOST = { seconds: 10, percent: 25, radius: 1.5 }
-export const createBlitz = (scene: Scene, announce: (text: string) => void) => {
+export const createOperation = (scene: Scene, announce: (text: string) => void) => {
   const pickup = new Group()
   const geometry = new BoxGeometry()
   const amber = new MeshBasicMaterial({ color: 0xffa213 })
@@ -22,7 +24,7 @@ export const createBlitz = (scene: Scene, announce: (text: string) => void) => {
   let last = ''
   const updateHint = (x: number) => {
     const wave = delay > 0 ? 'Выход ' + (x >= 0 ? 'на западе' : 'на востоке') + ' через ' + Math.ceil(delay) + ' с'
-      : second ? 'Волна 2/2' : 'Волна 1/2'
+      : 'Отбей контратаку у завода'
     const hint = wave + (boost > 0 ? ' · Ускорение ' + Math.ceil(boost) + ' с' : '')
 
     if (last !== hint) {
@@ -33,7 +35,6 @@ export const createBlitz = (scene: Scene, announce: (text: string) => void) => {
 
   ring.rotation.x = -Math.PI / 2
   ring.visible = false
-  ring.position.set(0, GROUND_Y + .04, 8)
   scene.add(ring)
   pickup.position.set(0, GROUND_Y + .7, 8)
   body.scale.set(.95, 1, .72)
@@ -58,22 +59,28 @@ export const createBlitz = (scene: Scene, announce: (text: string) => void) => {
     get mastered() {
       return second && clean
     },
-    reset(enabled: boolean, modules: readonly ModuleId[]) {
+    reset(mission: Mission | undefined, modules: readonly ModuleId[]) {
+
       duration = BOOST.seconds + (modules.includes('Capacitor') ? MODULES.Capacitor.extraSeconds : 0)
-      pickup.visible = enabled
+      ring.position.set(FACTORY.x, GROUND_Y + .04, FACTORY.z)
+      pickup.visible = mission === '02'
       ring.visible = false
       capture = 0
       boost = 0
       delay = 0
       second = false
       clean = true
-      last = enabled ? 'Волна 1/2' : ''
+      last = pickup.visible ? 'Завод · Уничтожь Разведчика' : ''
       announce(last)
     },
-    update({ x, z }: Vector3, delta: number, waiting: boolean, damaged: boolean) {
+    update({ x, z }: Vector3, delta: number, waiting: boolean, damaged: boolean, yaw = Math.PI) {
       const previousBoost = Math.ceil(boost)
-      const dx = x - pickup.position.x
-      const dz = z - pickup.position.z
+      const dx = x - ring.position.x
+      const dz = z - ring.position.z
+      const distance = Math.hypot(dx, dz)
+      const angle = yaw - Math.atan2(dx, dz)
+      const arrow = '↑↗→↘↓↙←↖'[(Math.round(angle * 4 / Math.PI) % 8 + 8) % 8]
+      const location = arrow + ' ' + Math.round(distance) + ' м · Завод'
 
       if (second && damaged) {
         clean = false
@@ -81,14 +88,14 @@ export const createBlitz = (scene: Scene, announce: (text: string) => void) => {
       boost = boost > delta + 1e-9 ? boost - delta : 0
       if (pickup.visible) {
         pickup.rotation.y += delta
-        if (dx * dx + dz * dz <= BOOST.radius ** 2) {
+        if ((x - pickup.position.x) ** 2 + (z - pickup.position.z) ** 2 <= BOOST.radius ** 2) {
           pickup.visible = false
           boost = duration
         }
       }
       if (waiting && capture < 3) {
-        const inside = dx * dx + dz * dz <= radius * radius
-        const hint = inside ? 'Перехват · ' + Math.ceil(3 - capture) + ' с' : 'Войди в бирюзовое кольцо на центральной улице'
+        const inside = distance <= radius
+        const hint = inside ? 'Захват · ' + Math.ceil(3 - capture) + ' с' : location + ' · Войди в кольцо'
 
         ring.visible = true
         capture = inside ? capture + delta : 0
@@ -100,7 +107,6 @@ export const createBlitz = (scene: Scene, announce: (text: string) => void) => {
           capture = 3
           ring.visible = false
           delay = 2
-          updateHint(x)
         }
       } else if (waiting) {
         delay = Math.max(0, delay - delta)
@@ -111,7 +117,14 @@ export const createBlitz = (scene: Scene, announce: (text: string) => void) => {
           return x >= 0 ? SPAWNS[1].x : SPAWNS[2].x
         }
       }
-      if (delay > 0 || (!waiting && previousBoost !== Math.ceil(boost))) {
+      if (waiting === false && second === false) {
+        const hint = location + ' · Уничтожь Разведчика' + (boost > 0 ? ' · Ускорение ' + Math.ceil(boost) + ' с' : '')
+
+        if (last !== hint) {
+          last = hint
+          announce(hint)
+        }
+      } else if (delay > 0 || (second && previousBoost !== Math.ceil(boost))) {
         updateHint(x)
       }
     },

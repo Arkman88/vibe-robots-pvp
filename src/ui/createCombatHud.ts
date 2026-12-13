@@ -87,7 +87,7 @@ export const createCombatHud = (
           point.copy(position)
           point.y += height + .45
           point.project(camera)
-          target.visible = Math.abs(point.z) < 1 && Math.abs(point.x) < 1 && bounds.clearPath(player, position)
+          target.visible = position.distanceToSquared(player) < 46 ** 2 && Math.abs(point.z) < 1 && Math.abs(point.x) < 1 && bounds.clearPath(player, position)
           const hidden = hp === 0 || target.visible === false
 
           if (bar.hidden !== hidden) {

@@ -33,7 +33,7 @@ export const createArgusManeuver = (model: Object3D, dashSeconds = DASH_SECONDS)
   const [{ knee, foot }] = legs
   let action: 'slide' | 'jump' | undefined
   let elapsed = 0
-  let ground = 0
+  let lift = 0
   let cooldown = 0
   let height = 0
   let applied = false
@@ -81,7 +81,7 @@ export const createArgusManeuver = (model: Object3D, dashSeconds = DASH_SECONDS)
     },
     jump() {
       if (action === undefined) {
-        ground = model.position.y
+        lift = 0
         elapsed = 0
         action = 'jump'
       }
@@ -115,10 +115,13 @@ export const createArgusManeuver = (model: Object3D, dashSeconds = DASH_SECONDS)
         const time = elapsed + delta
         const phase = MathUtils.clamp((time - PREP_SECONDS) / FLIGHT_SECONDS, 0, 1)
 
+        const nextLift = 4 * HEIGHT_METERS * phase * (1 - phase)
+
         tookOff = elapsed < PREP_SECONDS && time >= PREP_SECONDS
         landed = elapsed < TOUCHDOWN && time >= TOUCHDOWN
         elapsed = time
-        displacement.y = ground + 4 * HEIGHT_METERS * phase * (1 - phase) - model.position.y
+        displacement.y = nextLift - lift
+        lift = nextLift
         if (elapsed + 1e-10 >= JUMP_SECONDS) {
           action = undefined
         }

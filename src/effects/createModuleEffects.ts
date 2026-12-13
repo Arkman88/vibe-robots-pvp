@@ -6,7 +6,7 @@ import {
 import { type CombatModules } from '../combat/createCombatModules'
 import { type Duel } from '../combat/createDuel'
 
-export const createModuleEffects = (scene: Scene, player: Object3D, emitter: Object3D | undefined, modules: CombatModules, duel: Duel) => {
+export const createModuleEffects = (scene: Scene, player: Object3D, emitter: Object3D | undefined, modules: CombatModules, duel: Pick<Duel, 'hitEnemy' | 'enemyHp'>) => {
   const shield = new Mesh(new SphereGeometry(2.1, 16, 12), new MeshBasicMaterial({
     color: 0x59eeff, transparent: true, opacity: .22, wireframe: true, depthWrite: false, blending: AdditiveBlending
   }))

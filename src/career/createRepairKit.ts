@@ -25,6 +25,7 @@ export const createRepairKit = (scene: Scene, duel: Duel) => {
 
   return {
     reset(enabled: boolean) {
+      kit.position.set(x, GROUND_Y + .6, z)
       kit.visible = enabled
       kit.rotation.y = Math.PI / 2
     },

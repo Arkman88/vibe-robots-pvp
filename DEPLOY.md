@@ -1,6 +1,6 @@
 # Публикация Ashfall
 
-Игра опубликована на [desert-walker.ru](https://desert-walker.ru/). На Ubuntu работает Caddy с автоматическим HTTPS. HTTP перенаправляется на HTTPS. Node.js на сервере не нужен. GitHub Actions собирает игру и отправляет только содержимое `dist`.
+Игра опубликована на [viberobots.ru](https://viberobots.ru/). На Ubuntu работает Caddy с установленным вручную сертификатом для viberobots.ru и www. HTTP перенаправляется на HTTPS. Node.js на сервере не нужен. GitHub Actions собирает игру и отправляет только содержимое `dist`.
 
 Сервер и GitHub уже настроены. Для обновления игры достаточно push в main. Для повторной публикации запусти [Ashfall → Run workflow](https://github.com/Arkman88/vibe-robots-pvp/actions/workflows/game.yml). Инструкция ниже предназначена для развёртывания на новом сервере. Не перезаписывай действующие ключи.
 
@@ -75,12 +75,28 @@ sudo apt-get install -y caddy
 sudoedit /etc/caddy/Caddyfile
 ```
 
-Замени стандартный сайт в файле конфигурации следующим блоком.
+Помести сертификат с цепочкой в /etc/caddy/viberobots/fullchain.pem и ключ в /etc/caddy/viberobots/privkey.pem (root:caddy, 0640). Старый домен использует автоматический HTTPS. Замени стандартный сайт в файле конфигурации следующим блоком.
 
 ```caddyfile
 desert-walker.ru {
+    redir https://viberobots.ru{uri} permanent
+}
+
+viberobots.ru, www.viberobots.ru {
+    tls /etc/caddy/viberobots/fullchain.pem /etc/caddy/viberobots/privkey.pem
+    @www host www.viberobots.ru
+    redir @www https://viberobots.ru{uri} permanent
     root * /var/www/ashfall/current
     encode gzip
+
+    # Начало статистики
+    @visit {
+        path /visits/site /visits/game
+        method POST
+        header Origin https://viberobots.ru
+    }
+    reverse_proxy @visit 127.0.0.1:18641
+    # Конец статистики
     @oldModule {
         path /assets/*.js /assets/*.css
         not file
@@ -95,6 +111,27 @@ desert-walker.ru {
         precompressed gzip
     }
 }
+
+# Журнал статистики
+http://:18641 {
+    bind 127.0.0.1
+    log {
+        output file /var/log/caddy/visits.log {
+            roll_size 10MiB
+            roll_keep 12
+        }
+        format filter {
+            wrap json
+            fields {
+                request delete
+                resp_headers delete
+            }
+        }
+    }
+    respond /visits/site 204
+    respond /visits/game 202
+    respond 404
+}
 ```
 
 Примени конфигурацию и проверь результат.
@@ -103,7 +140,27 @@ desert-walker.ru {
 sudo caddy validate --config /etc/caddy/Caddyfile
 sudo systemctl enable --now caddy
 sudo systemctl reload caddy
-curl -I https://desert-walker.ru/
+curl -I https://viberobots.ru/
 ```
 
 При следующих публикациях Caddy перезапускать не нужно. После распаковки скрипт готовит gzip-копии GLB и переключает current. Для вкладок, открытых перед обновлением, отсутствующие JS и CSS берутся из previous. Старые каталоги release.* остаются для отката и занимают около 35 МБ каждый. Периодически проверяй место командой `du -sh /var/www/ashfall` и сохраняй текущий и предыдущий релизы.
+
+## 5. Статистика посещений
+
+На действующем сервере один раз добавь блок между комментариями про статистику из раздела 4 внутрь сайта viberobots.ru после encode gzip. Добавь отдельный блок «Журнал статистики» в конец файла. Сохрани действующие TLS и остальные настройки. Только запросы статистики попадают на локальный порт. Код 204 означает сайт, 202 означает игру. [Фильтр журнала Caddy](https://caddyserver.com/docs/caddyfile/directives/log) удаляет запрос и заголовки ответа.
+
+```sh
+sudo install -d -o caddy -g caddy -m 750 /var/log/caddy
+sudoedit /etc/caddy/Caddyfile
+sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+```
+
+Опубликуй сборку с событиями. После первых посещений на Mac из корня проекта запусти команду со своим SSH-адресом администратора с доступом к журналу. У пользователя vibe-deploy доступ ограничен публикацией.
+
+```sh
+ssh root@193.233.221.8 'zcat -f /var/log/caddy/visits*.log*' | python3 scripts/visits.py
+```
+
+Отчёт за доступные журналы показывает дни по Москве и итог. Нужен Python 3.9+ с базой часовых поясов. В столбце «Сайт» учитывается каждая загрузка страницы с запуском приложения, включая обновление. В «Игре» учитывается каждый успешный вход после «Играть», когда доступна сцена в разрешённой ориентации. Возврат на сайт без перезагрузки не добавляет просмотр. Повторный вход с сайта добавляет вход в игру. Пауза и смена боёв не учитываются.
+
+События не содержат идентификаторов игроков. Счётчики показывают количество событий, включая повторы, и не позволяют определить число уникальных людей. Блокировка запросов и сетевые ошибки могут уменьшить показатели, автоматические запросы могут их увеличить. При ротации удаляются старые архивы. Для длительной истории сохраняй отчёты отдельно.

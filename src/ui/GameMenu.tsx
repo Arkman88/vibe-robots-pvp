@@ -15,6 +15,7 @@ const SLIDERS = [
 export type Section = 'story' | 'talents' | 'upgrade'
 
 type MenuProps = {
+  missionTitle?: string
   robotName: string
   onEditRobot: () => void
   onCareer?: (section: Section) => void
@@ -30,7 +31,7 @@ type MenuProps = {
   children: ReactNode
 }
 
-export const GameMenu = ({ robotName, onEditRobot, battle, onCareer, musicAvailable, onLeave, onMainMenu, canContinue, onContinue, onNew, settings, onSettings, children }: MenuProps) => {
+export const GameMenu = ({ missionTitle, robotName, onEditRobot, battle, onCareer, musicAvailable, onLeave, onMainMenu, canContinue, onContinue, onNew, settings, onSettings, children }: MenuProps) => {
   const [page, setPage] = useState<'menu' | 'settings' | 'battle'>('menu')
   const editing = page === 'settings'
   const { sound } = settings
@@ -39,7 +40,7 @@ export const GameMenu = ({ robotName, onEditRobot, battle, onCareer, musicAvaila
     return <BattleSetup onContinue={onContinue} battle={battle} canContinue={canContinue} onNew={onNew} onBack={() => setPage('menu')} />
   }
   return <header className="pause-menu">
-    {onMainMenu && <strong>ASHFALL　/　1 × {battle.count} · {DIFFICULTY_LABELS[battle.difficulty]}</strong>}
+    {onMainMenu && <strong>{missionTitle ?? 'ASHFALL　/　1 × ' + battle.count} · {DIFFICULTY_LABELS[battle.difficulty]}</strong>}
     <h2>{editing ? 'Настройки' : onMainMenu ? 'Пауза' : 'VIBE ROBOTS'}</h2>
     {editing ? <>
       <button aria-pressed={sound} onClick={() => onSettings({ ...settings, sound: !sound })}>
@@ -60,7 +61,7 @@ export const GameMenu = ({ robotName, onEditRobot, battle, onCareer, musicAvaila
         <button className="robot-link" onClick={onEditRobot}>
           <bdi>{robotName}</bdi><small>Переименовать Argus</small>
         </button>
-        <button className="resume" onClick={() => onCareer('story')}>Сюжет PvE</button>
+        <button className="resume" onClick={() => onCareer('story')}>Кампания</button>
         <button onClick={() => setPage('battle')}>Быстрый бой</button>
         <button onClick={() => onCareer('talents')}>Таланты</button>
         <button onClick={() => onCareer('upgrade')}>Апгрейд</button>

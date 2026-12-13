@@ -8,7 +8,7 @@ import { type Loadout } from '../career/loadout'
 import { CAMPAIGN, MISSIONS, type Mission } from '../career/campaign'
 import { type Section } from './GameMenu'
 import { DIFFICULTIES, type Difficulty } from '../ai/difficulty'
-import { BOOST } from '../career/createBlitz'
+import { BOOST } from '../career/createOperation'
 import { career, type Performance } from '../career/career'
 import { DUEL_MISSION, XP_LIMIT, XP_PER_LEVEL } from '../career/duelMission'
 import { duelReward } from '../career/duelReward'
@@ -65,7 +65,7 @@ export const CareerMenu = ({ section, asset, difficulty, outcome, onBack, onStar
   }
 
   return <header className="pause-menu battle-setup career">
-    <strong>СЮЖЕТ PvE　/　ГЛАВА 1</strong>
+    <strong>Кампания　/　ГЛАВА 1</strong>
     <h2>{outcome ? outcome.victory ? 'Победа' : 'Поражение' : 'Блокада Эшфолла'}</h2>
     {profile && <section>
       <div className="career-profile">
@@ -77,7 +77,7 @@ export const CareerMenu = ({ section, asset, difficulty, outcome, onBack, onStar
         {CAMPAIGN[report.mission].title} · {DIFFICULTY_LABELS[report.difficulty]} · +{report.earned} XP
         {outcome && ' · ' + outcome.performance.seconds.toFixed(2) + ' с'}
         {outcome?.performance.mastered && ' · ★ Мастерство'}
-        {report.first && <p>{report.mission === '03' ? 'Связь восстановлена. Эшфолл свободен. Глава завершена.' : report.mission === '02' ? 'Открыты «Конденсатор» и финал главы.' : 'Открыты «Блиц», «Купол» и «Спутник».'}</p>}
+        {report.first && <p>{report.mission === '03' ? 'Связь восстановлена. Эшфолл свободен. Глава завершена.' : report.mission === '02' ? 'Открыты «Конденсатор» и финал главы.' : 'Открыты «Захват завода», «Купол» и «Спутник».'}</p>}
       </div>}
       <div role="group" aria-label="Миссии главы">
         {MISSIONS.map(id => <button key={id} disabled={id > next || Boolean(pending)}
@@ -91,7 +91,8 @@ export const CareerMenu = ({ section, asset, difficulty, outcome, onBack, onStar
         <p>{story}</p>
         <p><b>{objective}</b></p>
         <p>{mission === '02' && 'Янтарные стрелки дают +' + BOOST.percent + '% к ходьбе на ' + duration + ' с. '}
-          Аптечка на западе восстанавливает до {kit.hp} HP.</p>
+          {mission === '01' ? 'Захват даёт точку возрождения, до 220 HP и боезапас. Зелёное кольцо после насосной полностью восстанавливает Аргуса.' :
+            'Аптечка на западе восстанавливает до ' + kit.hp + ' HP.'}</p>
         <p>{profile.badges?.includes(mission) ? '★' : '☆'} Мастерство · {mastery}</p>
         <p>{reward > 0 ? 'За победу +' + reward + ' XP' : 'Достигнут предел опыта'}</p>
         {unlocks.length > 0 && <p>{completed ? 'Открыто' : 'За первую победу'} · {unlocks.join(' · ')}</p>}

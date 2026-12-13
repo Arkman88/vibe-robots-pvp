@@ -1,8 +1,8 @@
 export const DUEL_MISSION = {
   id: '01',
-  title: 'Дуэль',
+  title: 'Освобождение базы',
   robot: 'Argus',
-  arena: 'Ashfall',
+  arena: 'Красный каньон',
   count: 1,
   firstXp: 100,
   repeatXp: 25,

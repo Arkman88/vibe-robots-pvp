@@ -18,7 +18,7 @@ const FLIGHT_SPEED = 32
 const TRAIL_SPACING = .32
 
 type EffectsOptions = {
-  duel: Duel
+  duel: Pick<Duel, 'enemyHp' | 'over'> & Partial<Pick<Duel, 'start'>>
   targets: readonly { id: number, hitbox: Box3, incomingRocket?: (seconds: number) => void }[]
   ammo: ArgusAmmo
   scene: Scene
@@ -257,7 +257,7 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
         const { mesh, destination } = shot
         const column = socket % 3 - 1
 
-        duel.start()
+        duel.start?.()
         shot.trailDistance = 0
         mesh.position.set(column * .276, .155 + Math.floor(socket / 3) * .253, .68)
         sensor.localToWorld(mesh.position)

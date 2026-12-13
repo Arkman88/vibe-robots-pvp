@@ -16,7 +16,7 @@ export const createDuel = (publish: (health: Health, id: number) => void, count 
   let player = maximum
   let alive = count
   let started = false
-  let reserve = false
+  let pending: Mission | undefined
   let boss = false
 
   return {
@@ -33,7 +33,7 @@ export const createDuel = (publish: (health: Health, id: number) => void, count 
       return player === 0
     },
     get victory() {
-      return alive === 0 && !reserve
+      return alive === 0 && pending === undefined
     },
     get playerHp() {
       return player
@@ -42,17 +42,17 @@ export const createDuel = (publish: (health: Health, id: number) => void, count 
       return enemies[id] ?? 0
     },
     get over() {
-      return player === 0 || (alive === 0 && !reserve)
+      return player === 0 || (alive === 0 && pending === undefined)
     },
     get active() {
       return started && player > 0 && alive > 0
     },
     get waiting() {
-      return reserve && alive === 0
+      return pending !== undefined && alive === 0
     },
     nextWave() {
-      if (reserve && alive === 0 && player > 0) {
-        reserve = false
+      if (pending && alive === 0 && player > 0) {
+        pending = undefined
         enemies[0] = ENEMY_MAX_HP
         alive = 1
         publish({ player, enemies: enemies.slice() }, 0)
@@ -84,7 +84,7 @@ export const createDuel = (publish: (health: Health, id: number) => void, count 
         }
         const health: Health = { player, enemies: enemies.slice() }
 
-        if (reserve && alive === 0) {
+        if (pending !== undefined && alive === 0) {
           health.waiting = true
         }
         publish(health, id)
@@ -98,7 +98,7 @@ export const createDuel = (publish: (health: Health, id: number) => void, count 
     },
     reset(saved?: Health, size = saved?.enemies.length ?? enemies.length, maxHp = MAX_HP, mission?: Mission) {
       boss = mission === '03'
-      reserve = mission === '02'
+      pending = mission === '02' ? mission : undefined
       modules.reset()
       maximum = maxHp
       enemies.length = size

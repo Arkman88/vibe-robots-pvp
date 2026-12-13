@@ -16,3 +16,24 @@ footer small { margin-left: auto; }
   header, footer { padding: 7px; gap: 6px; }
   button, select { padding: 7px; font-size: 13px; }
 }
+header a { color: #bcfa7b; padding: 7px; }
+footer input[type=range] { flex: 1; min-width: 100px; accent-color: #bcfa7b; }
+.canyon-touch { display: none; }
+@media (any-pointer: coarse) {
+  .canyon-touch { display: flex; position: absolute; inset: auto 4% 5%; gap: 10px; align-items: center; pointer-events: none; }
+  .canyon-touch button { pointer-events: auto; touch-action: none; user-select: none; }
+  .canyon-touch button:first-child { margin-right: auto; width: 84px; height: 84px; font-size: 32px; border-radius: 50%; }
+}
+.walk-tools:not([hidden]) { display: contents; }
+.patrol-hud, .patrol-aim { position: absolute; pointer-events: none; }
+.patrol-hud { top: 60px; left: 3vw; padding: 7px 12px; background: #101820e6; border-radius: 6px; max-width: 94%; }
+.patrol-hud strong { color: #bcfa7b; }
+.patrol-hud progress { accent-color: #ff7444; }
+.patrol-aim, .patrol-return { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.patrol-aim { font: bold 24px monospace; text-shadow: 0 0 3px black; }
+@media (max-width: 700px), (max-height: 540px) {
+  .patrol-hud, footer span { font-size: 11px; }
+  .canyon-touch { gap: 4px; }
+  .canyon-touch button { padding: 6px; font-size: 11px; }
+  .canyon-touch button:first-child { width: 64px; height: 64px; }
+}

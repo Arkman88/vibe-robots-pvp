@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   MathUtils, DirectionalLight, Fog, HemisphereLight, Vector3,
-  PerspectiveCamera, Scene,
+  Group, PerspectiveCamera, Scene,
   WebGLRenderer
 } from 'three'
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
+import { recordVisit } from '../analytics/recordVisit'
 import { createCombatModules } from '../combat/createCombatModules'
 import { createModuleEffects } from '../effects/createModuleEffects'
 import { createModuleRack } from '../robots/argus/createModuleRack'
@@ -14,7 +15,7 @@ import { createBattleEnding } from './createBattleEnding'
 import { argusStats } from '../career/argusStats'
 import { BASIC_LOADOUT, type Loadout } from '../career/loadout'
 import { AIM_METERS } from '../robots/argus/weapons/primaryWeapons'
-import { createBlitz } from '../career/createBlitz'
+import { createOperation } from '../career/createOperation'
 import { CAMPAIGN, type Mission } from '../career/campaign'
 import { career } from '../career/career'
 import { createRepairKit } from '../career/createRepairKit'
@@ -42,6 +43,13 @@ import { createPlayerController } from '../player/createPlayerController'
 import { createArgusEffects } from '../robots/argus/weapons/createArgusEffects'
 import { createTurnSound } from '../audio/createTurnSound'
 import { loadAshfallAssets } from '../maps/ashfall/loadAshfallAssets'
+import { createCanyonSky } from '../maps/canyon/createCanyonSky'
+import { createCanyonStream } from '../maps/canyon/createCanyonStream'
+import { createPatrolSession } from '../combat/patrol/createPatrolSession'
+import { hammerPhase } from '../combat/patrol/hammerPhase'
+import { ROLES } from '../combat/patrol/canyonSquads'
+import '../combat/patrol/tags.css'
+import { createOutskirts } from '../maps/ashfall/createOutskirts'
 import { createAshfallBounds } from '../maps/ashfall/createAshfallBounds'
 
 const [musicUrl] = Object.values(import.meta.glob<string>('../audio/ashfall.{wav,mp3,ogg}', {
@@ -64,13 +72,14 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
   const [maxHp, setMaxHp] = useState(MAX_HP)
   const [damageEvent, setDamageEvent] = useState(0)
   const [wave, setWave] = useState('')
-  const [inCareer, setInCareer] = useState(false)
+  const [activeMission, setActiveMission] = useState<Mission>()
+  const inCareer = activeMission !== undefined
   const guards = health.enemies.slice(1).filter(hp => hp > 0).length
-  const objective = inCareer && health.enemies.length === 3
-    ? guards ? 'Щит Коменданта · Осталось Разведчиков ' + guards : 'Щит снят · Уничтожь Коменданта'
+  const objective = activeMission === '03'
+    ? guards ? 'Восточный штаб · Разведчиков ' + guards : 'Щит снят · Уничтожь Коменданта'
     : wave
   const over = health.player === 0 || (!health.waiting && health.enemies.every(hp => hp === 0))
-  const restart = useRef<((battle: Battle, saved?: SaveGame, attemptId?: string, loadout?: Loadout, mission?: Mission) => void) | null>(null)
+  const restart = useRef<((battle: Battle, saved?: SaveGame, attemptId?: string, loadout?: Loadout, mission?: Mission, retry?: boolean) => void) | null>(null)
   const checkpoint = useRef<(() => void) | null>(null)
   const [touch] = useState(() => touchMode ? createTouchInput() : undefined)
   const touchAction = useRef<((action: TouchAction, pressed: boolean) => void) | null>(null)
@@ -78,19 +87,22 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
   const [section, setSection] = useState<Section>()
   const careerOpen = section !== undefined
   const [outcome, setOutcome] = useState<CareerOutcome>()
+  const labels = useRef<HTMLDivElement>(null)
+  const retryPoint = useRef<(() => void) | null>(null)
+  const [bossHp, setBossHp] = useState<number>()
   const [kitAvailable, setKitAvailable] = useState(false)
   const [battle, setBattle] = useState<Battle>(() => ({
     count: saved?.enemies.length ?? SPAWNS.length,
     difficulty: saved?.difficulty ?? DEFAULT_DIFFICULTY
   }))
-  const [menu, setMenu] = useState<'start' | 'pause' | 'main' | 'result' | null>('start')
+  const [menu, setMenu] = useState<'start' | 'pause' | 'main' | 'checkpoint' | 'result' | null>('start')
   const returnToMenu = () => {
     const game = storage.load()
 
     setSaved(game)
     setBattle({ count: game?.enemies.length ?? SPAWNS.length, difficulty: game?.difficulty ?? DEFAULT_DIFFICULTY })
     setMenu('start')
-    setInCareer(false)
+    setActiveMission(undefined)
     setSection(undefined)
     setOutcome(undefined)
   }
@@ -117,6 +129,15 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
   const music = useRef<HTMLAudioElement>(null)
   const [soundError, setSoundError] = useState(false)
   const [status, setStatus] = useState('Загрузка модели…')
+
+  const entryRecorded = useRef(false)
+
+  useEffect(() => {
+    if (status === '' && blocked === false && entryRecorded.current === false) {
+      entryRecorded.current = true
+      recordVisit('game')
+    }
+  }, [status, blocked])
 
   const effectsVolume = () => preferences.current.effectsVolume
   const audible = () => preferences.current.sound && effectsVolume() > 0 && speed.current > 0
@@ -206,7 +227,10 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
       feedback.record(health, id)
       setHealth(health)
     }, battle.count, modules)
-    const bounds = createAshfallBounds()
+    const arena = createAshfallBounds()
+    const campaignBounds = createAshfallBounds(true)
+    let canyonBounds: ReturnType<typeof createAshfallBounds> | undefined
+    const bounds = { ...arena }
     const target = new Vector3()
     const aimPoint = new Vector3()
     const viewDirection = new Vector3()
@@ -214,9 +238,12 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
     let active = true
     let release = () => {}
 
-    if (current && overlay.current) {
+    const tags = labels.current
+
+    if (current && overlay.current && tags) {
       const hud = createCombatHud(overlay.current, camera, feedback, bounds, Boolean(touch))
-      const renderer = new WebGLRenderer({ canvas: current, antialias: true })
+      const lightMode = navigator.hardwareConcurrency <= 4 || (Boolean(touch) && devicePixelRatio >= 2)
+      const renderer = new WebGLRenderer({ canvas: current, antialias: !lightMode })
       let yaw = Math.PI
       let pitch = .2
       let distance = 8
@@ -251,7 +278,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
         camera.rotation.set(-pitch + feedback.recoil, yaw, 0, 'YXZ')
         camera.position.set(SHOULDER_OFFSET, CAMERA_LIFT, distance)
           .applyQuaternion(camera.quaternion).add(target)
-        camera.position.y = Math.max(.35, camera.position.y)
+        camera.position.y = Math.max(.35 + bounds.elevation(camera.position.z), camera.position.y)
         bounds.shortenView(target, camera.position)
         viewDirection.set(0, 0, -1).applyQuaternion(camera.quaternion)
         bounds.projectAim(camera.position, viewDirection, aimPoint)
@@ -265,9 +292,9 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
         renderer.setSize(clientWidth, clientHeight, false)
       })
 
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+      renderer.setPixelRatio(Math.min(devicePixelRatio, lightMode ? 1 : 2))
       renderer.setClearColor(0x839399)
-      renderer.shadowMap.enabled = true
+      renderer.shadowMap.enabled = !lightMode
       scene.fog = new Fog(0x839399, 14, 46)
       resize.observe(current)
       window.addEventListener('keydown', escape)
@@ -291,7 +318,15 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
         if (active && steps && motor) {
           const tracks = { Dash: dash, Jump: jump, Landing: landing }
           const damage = createDamageVisuals(scene)
-          const blitz = createBlitz(scene, setWave)
+          const world = new Group()
+          const sky = createCanyonSky(scene)
+          const stream = createCanyonStream(world)
+          let canyon = false
+          let patrol: ReturnType<typeof createPatrolSession> | undefined
+          const combat = () => patrol?.battle ?? duel
+          const playerHealth = () => patrol?.battle.hp ?? duel.playerHp
+          const outskirts = createOutskirts()
+          const operation = createOperation(scene, setWave)
           let mission: Mission = '01'
           let elapsed = 0
           let healed = false
@@ -303,24 +338,33 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
           const { model } = argus
           const player = model.scene
           const rack = createModuleRack(player, equipment)
-          const moduleEffects = createModuleEffects(scene, player, rack.emitter, modules, duel)
+          const moduleEffects = createModuleEffects(scene, player, rack.emitter, modules, {
+            enemyHp: id => combat().enemyHp(id),
+            hitEnemy: (attack, id) => combat().hitEnemy(attack, id)
+          })
           const spawnSquad = () => createEnemySquad({
-            difficulty, damage, scene, bounds, duel, district, play: playSound, effectsVolume, audible,
-            roster: mission === '03' ? [roster[2], roster[1], roster[1]] : mission === '02' ? [roster[1]] : roster
+            mission: attempt ? mission : undefined,
+            difficulty, damage, scene, bounds, duel, district: world, play: playSound, effectsVolume, audible,
+            roster: canyon ? []
+              : mission === '03' ? [roster[2], roster[1], roster[1]] : mission === '02' ? [roster[1]] : roster
           })
           let squad = spawnSquad()
           const sensor = player.getObjectByName('Sensor')
           const bindPlayer = () => {
             effects.current = sensor ? createArgusEffects({
-              duel, targets: squad.members, ammo, scene, sensor, district, aim: camera,
+              duel: combat(), targets: patrol?.battle.targets ?? squad.members, ammo, scene, sensor, district: world, aim: camera,
               onPrimaryHit: stats.modules.includes('Satellite') ? moduleEffects.primaryHit : undefined,
-              damage: duel.hitEnemy, onShot: rocket => feedback.shot(rocket, stats.weapon === 'Pulse'), play: playSound, effectsVolume, audible
+              damage: combat().hitEnemy, onShot: rocket => feedback.shot(rocket, stats.weapon === 'Pulse'), play: playSound, effectsVolume, audible
             }) : undefined
 
             return createPlayerController({
               onModule: () => {
-                if (speed.current > 0 && duel.over === false && modules.activate()) {
-                  duel.start()
+                if (speed.current > 0 && combat().over === false) {
+                  const activated = modules.activate()
+
+                  if (activated && !patrol) {
+                    duel.start()
+                  }
                 }
               },
               scene, touch, dashSeconds: stats.dashSeconds, effects: effects.current,
@@ -396,21 +440,45 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
           checkpoint.current = save
           window.addEventListener('pagehide', save)
           document.addEventListener('visibilitychange', onVisibility)
-          restart.current = (nextBattle, saved, attemptId, loadout = BASIC_LOADOUT, selected = '01') => {
+          restart.current = (nextBattle, saved, attemptId, loadout = BASIC_LOADOUT, selected = '01', retry = false) => {
             mission = selected
-            elapsed = 0
+            if (retry === false) {
+              elapsed = 0
+              patrol?.dispose()
+              patrol = undefined
+            }
+            retryPoint.current = null
+            setBossHp(undefined)
             healed = false
             stats = argusStats(loadout)
             setMaxHp(stats.maxHp)
             ending?.reset()
             ending = undefined
             attempt = attemptId
-            setInCareer(Boolean(attempt))
+            setActiveMission(attempt ? mission : undefined)
             setSection(undefined)
             setOutcome(undefined)
-            setKitAvailable(Boolean(attempt))
-            kit.reset(Boolean(attempt))
-            blitz.reset(mission === '02', stats.modules)
+            canyon = Boolean(attempt) && mission === '01'
+            const hasKit = Boolean(attempt) && !canyon
+
+            setKitAvailable(hasKit)
+            kit.reset(hasKit)
+            operation.reset(attempt ? mission : undefined, stats.modules)
+            stream.clear()
+            sky.show(canyon)
+            sun.color.setHex(canyon ? 0xffcf94 : 0xffe4ba)
+            outskirts.mesh.removeFromParent()
+            if (canyon) {
+              canyonBounds ??= createAshfallBounds('canyon')
+              Object.assign(bounds, canyonBounds)
+              district.removeFromParent()
+            } else {
+              Object.assign(bounds, attempt ? campaignBounds : arena)
+              world.add(district)
+              if (attempt) {
+                district.add(outskirts.mesh)
+              }
+            }
             stopAudio()
             controller.dispose()
             squad.dispose()
@@ -425,10 +493,46 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             hud.reset()
             feedback.reset(saved?.health, stats.maxHp)
             ammo.reset(saved?.ammo, stats.weapon)
-            player.position.set(saved?.player.x ?? 0, GROUND_Y, saved?.player.z ?? 0)
+            if (canyon && sensor) {
+              const scale = { easy: .75, normal: 1, hard: 1.2 }[difficulty]
+
+              if (retry && patrol) {
+                patrol.battle.respawn(false)
+              } else {
+                patrol = createPatrolSession({
+                  scene, camera, bounds, terrain: world, labels: tags, sensor,
+                  campaign: { ammo, maxHp: stats.maxHp, absorb: amount => modules.absorb(Math.round(amount * scale)) },
+                  report: (message, hp, boss) => {
+                    const encounter = patrol?.battle
+
+                    setWave(message)
+                    setBossHp(boss)
+                    if (encounter) {
+                      const enemies = encounter.targets.map(unit => encounter.victory ? 0 : unit.hp)
+
+                      setHealth(previous => previous.player === hp && previous.enemies.length === enemies.length &&
+                        enemies.every((value, id) => previous.enemies[id] === value) ? previous : { player: hp, enemies })
+                    }
+                  }
+                })
+              }
+              retryPoint.current = () => restart.current?.(nextBattle, undefined, attemptId, loadout, selected, true)
+            }
+            const spawn = patrol?.battle.checkpoint ?? saved?.player
+            const z = spawn?.z ?? 0
+
+            player.position.set(spawn?.x ?? 0, GROUND_Y + bounds.elevation(z), z)
+            if (canyon) {
+              stream.update(z)
+            }
             player.rotation.set(0, saved?.player.yaw ?? 0, 0)
             sun.target.position.copy(player.position).setY(0)
-            sun.position.set(19, 34, 16).add(sun.target.position)
+            if (canyon) {
+              sun.position.set(11, 18, 34)
+            } else {
+              sun.position.set(19, 34, 16)
+            }
+            sun.position.add(sun.target.position)
             yaw = saved?.yaw ?? Math.PI
             pitch = saved?.pitch ?? .2
             distance = saved?.distance ?? 8
@@ -438,9 +542,6 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             setMenu(null)
             rack.detach()
             squad = spawnSquad()
-            if (mission === '02') {
-              squad.members[0]?.restore(0, 14, Math.PI)
-            }
             rack.show(stats.modules, Boolean(attempt), attempt ? career.read()?.badges : undefined)
             if (saved) {
               saved.enemies.forEach(({ x, z, yaw }, id) => squad.members[id]?.restore(x, z, yaw))
@@ -464,8 +565,13 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             restart.current = null
             rack.dispose()
             moduleEffects.dispose()
+            retryPoint.current = null
+            patrol?.dispose()
             kit.dispose()
-            blitz.dispose()
+            operation.dispose()
+            sky.dispose()
+            stream.dispose()
+            outskirts.dispose()
             damage.dispose()
             squad.dispose()
             effects.current = undefined
@@ -479,14 +585,15 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             part.castShadow = true
             part.receiveShadow = true
           })
-          scene.add(district, player)
+          world.add(district)
+          scene.add(world, player)
           follow(player.position)
           rack.show([], false)
           setAsset(model)
           setStatus('')
           renderer.setAnimationLoop(now => {
             const delta = Math.max(0, Math.min((now - previous) / 1000, 0.1))
-            const { playerHp } = duel
+            const playerHp = playerHealth()
             let displacement: Vector3
 
             if (speed.current > 0) {
@@ -504,27 +611,38 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
                 elapsed += delta
               }
             }
-            displacement = controller.update(delta, speed.current === 0 || duel.defeated, blitz.walkFactor)
+            displacement = controller.update(delta, speed.current === 0 || playerHp === 0, operation.walkFactor)
 
             previous = now
-            if (speed.current > 0 && duel.over === false) {
-              squad.separate(player.position, displacement, 2)
+            if (speed.current > 0 && combat().over === false) {
+              if (patrol) {
+                patrol.battle.separate(player.position, displacement)
+              } else {
+                squad.separate(player.position, displacement, 2)
+              }
             }
             bounds.constrain(player.position, displacement)
+            if (canyon) {
+              stream.update(player.position.z)
+            }
             follow(player.position, controller.cameraOffset)
-            if (speed.current > 0 && duel.defeated === false) {
+            if (speed.current > 0 && playerHp > 0) {
               const turnSpeed = controller.turnTowardsAim(aimPoint, delta)
 
-              if (touch || document.pointerLockElement === current || displacement.lengthSq() > 0) {
+              if (!patrol && (touch || document.pointerLockElement === current || displacement.lengthSq() > 0)) {
                 duel.start()
               }
-              squad.update(player.position, delta)
-              if (duel.playerHp < playerHp) {
+              if (patrol) {
+                patrol.update(player.position, delta)
+              } else {
+                squad.update(player.position, delta)
+              }
+              if (playerHealth() < playerHp) {
                 setDamageEvent(value => value + 1)
                 controller.reactToHit()
               }
-              if (mission === '02' && (duel.active || duel.waiting)) {
-                const spawn = blitz.update(player.position, delta, duel.waiting, duel.playerHp < playerHp)
+              if (attempt && mission === '02' && (duel.active || duel.waiting)) {
+                const spawn = operation.update(player.position, delta, duel.waiting, duel.playerHp < playerHp, yaw)
 
                 if (spawn !== undefined) {
                   effects.current?.clear()
@@ -548,17 +666,18 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             if (savingSkirmish && speed.current > 0 && (duel.over || now >= nextSave)) {
               save()
             }
-            if (duel.over && ending === undefined) {
-              const victory = duel.defeated === false
-              const mastered = victory && (mission === '03' ? !healed : mission === '02' ? blitz.mastered : duel.playerHp >= stats.maxHp * .7)
+            if (speed.current > 0 && combat().over && ending === undefined) {
+              const victory = combat().victory
+              const retry = patrol && !victory
+              const mastered = victory && (mission === '03' ? !healed : mission === '02' ? operation.mastered : playerHealth() >= stats.maxHp * .7)
               const performance = { seconds: Math.max(.001, elapsed), mastered }
-              const report = attempt && { id: attempt, victory, mission, performance }
+              const report = !retry && attempt && { id: attempt, victory, mission, performance }
 
               if (report) {
                 career.finish(report.id, victory, performance)
               }
               if (duel.defeated) {
-                player.position.y = GROUND_Y
+                player.position.y = GROUND_Y + bounds.elevation(player.position.z)
                 damage.destroy(player, argus.wreck)
               }
               speed.current = 0
@@ -577,12 +696,12 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
                   setOutcome(report)
                   setSection('story')
                 }
-                setMenu('result')
+                setMenu(retry ? 'checkpoint' : 'result')
               })
             }
             if (speed.current > 0 || ending?.active) {
               ending?.update(delta)
-              damage.update(delta, player, duel.playerHp, 2.45, squad.members, stats.maxHp)
+              damage.update(delta, player, playerHealth(), 2.45, squad.members, stats.maxHp)
             }
             sun.position.add(displacement)
             sun.target.position.add(displacement)
@@ -641,6 +760,11 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
     {status === '' && careerOpen && asset && <CareerMenu section={section} asset={asset} difficulty={battle.difficulty} outcome={outcome}
       onBack={outcome ? returnToMenu : () => setSection(undefined)}
       onStart={(difficulty, id, loadout, mission) => restart.current?.({ difficulty, count: CAMPAIGN[mission].count }, undefined, id, loadout, mission)} />}
+    {menu === 'checkpoint' && <header className="pause-menu">
+      <h2 role="status">Аргус уничтожен</h2>
+      <button className="resume" onClick={() => retryPoint.current?.()}>С контрольной точки</button>
+      <button onClick={returnToMenu}>В главное меню</button>
+    </header>}
     {status === '' && menu === 'result' && careerOpen === false && <header className="pause-menu">
       <strong>ASHFALL　/　СХВАТКА</strong>
       <h2 role="status">{health.player === 0 ? 'Поражение' : 'Победа'}</h2>
@@ -653,8 +777,8 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
         setRobotProfile(selected)
         setEditingRobot(false)
       }} />}
-    {status === '' && robotProfile && !editingRobot && paused && menu !== 'result' && careerOpen === false && <GameMenu
-      robotName={robotProfile.name} onEditRobot={() => setEditingRobot(true)}
+    {status === '' && robotProfile && !editingRobot && paused && menu !== 'checkpoint' && menu !== 'result' && careerOpen === false && <GameMenu
+      missionTitle={activeMission && CAMPAIGN[activeMission].title} robotName={robotProfile.name} onEditRobot={() => setEditingRobot(true)}
       onCareer={menu === 'pause' ? undefined : setSection}
       onLeave={onLeave} musicAvailable={Boolean(musicUrl)} canContinue={canContinue}
       onMainMenu={menu === 'pause' ? inCareer ? returnToMenu : () => setMenu('main') : undefined}
@@ -669,8 +793,10 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
       {touch && status === '' && paused === false && over === false &&
         <TouchControls input={touch} onAction={(action, pressed) => touchAction.current?.(action, pressed)} />}
       <canvas tabIndex={0} ref={canvas} />
+      <div className="patrol-tags" ref={labels} hidden={!inCareer || paused || over} />
       {inCareer && showHud && menu === null && (objective || (kitAvailable && health.player < maxHp / 2)) &&
         <div className="career-hint" role="status">{objective}
+          {bossHp !== undefined && <div>Молот · Фаза {hammerPhase(bossHp)} · {bossHp} / {ROLES.hammer.hp} HP</div>}
           {kitAvailable && health.player < maxHp / 2 && <div>✚ Аптечка на западе · +{DUEL_MISSION.kit.hp} HP</div>}
         </div>}
       {inCareer && showHud && paused === false && <ModuleHud modules={modules} touch={Boolean(touch)}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { CanyonViewer } from './CanyonViewer'
 import { clipModes } from './createClipMotion'
 import { hammerModes, modes } from './createPreviewMotion'
 import { createPreviewStage } from './createPreviewStage'
@@ -50,6 +51,7 @@ const ModelViewer = () => {
   return <main>
     <header>
       <strong>ASHFALL <small>/ МОДЕЛИ</small></strong>
+      <a href="/models.html?scene=canyon">Каньон</a>
       <select aria-label="Модель" value={index} onChange={({ target }) => {
         if (stage.current && (previewModels[target.selectedIndex]?.routine !== routine ||
           Boolean(previewModels[target.selectedIndex]?.wreck) !== Boolean(previewModels[index]?.wreck))) {
@@ -99,7 +101,11 @@ const container = document.getElementById('app')
 
 if (container) {
   const root = createRoot(container)
+  const canyon = new URLSearchParams(location.search).get('scene') === 'canyon'
 
-  root.render(<ModelViewer />)
+  if (canyon) {
+    document.title = 'Красный каньон · Ashfall'
+  }
+  root.render(canyon ? <CanyonViewer /> : <ModelViewer />)
   import.meta.hot?.dispose(() => root.unmount())
 }

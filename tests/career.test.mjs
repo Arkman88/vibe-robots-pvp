@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 
-import { Scene, Vector3 } from 'three'
+import { Raycaster, Scene, Vector3 } from 'three'
 
 const hooks = registerHooks({
   resolve(specifier, context, next) {
@@ -18,7 +18,13 @@ const { career } = await import('../src/career/career.ts')
 const { createRepairKit } = await import('../src/career/createRepairKit.ts')
 const { createAshfallBounds } = await import('../src/maps/ashfall/createAshfallBounds.ts')
 
-const { createBlitz } = await import('../src/career/createBlitz.ts')
+const { createOperation } = await import('../src/career/createOperation.ts')
+const { createCanyonStream } = await import('../src/maps/canyon/createCanyonStream.ts')
+const { APPROACH, MEDIC } = await import('../src/maps/canyon/canyonLayout.ts')
+const { canyonHeight } = await import('../src/maps/canyon/canyonHeight.ts')
+const { buildCanyonSection } = await import('../src/maps/canyon/buildCanyonSection.ts')
+const { createCanyonSky } = await import('../src/maps/canyon/createCanyonSky.ts')
+const { createCanyonBattle } = await import('../src/combat/patrol/createCanyonBattle.ts')
 hooks.deregister()
 
 const key = 'vibe-robots-pvp.career.v1'
@@ -284,7 +290,7 @@ test('Blitz gates, badges, records and dual mounts survive repeat attempts', t =
 for (const fps of [30, 60, 120]) {
   test('Blitz intermission, clean wave and one-use boost at ' + fps + ' Hz', () => {
     const scene = new Scene()
-    const blitz = createBlitz(scene, () => {})
+    const blitz = createOperation(scene, () => {})
     const position = new Vector3(0, 0, 8)
     const delta = 1 / fps
 
@@ -293,10 +299,10 @@ for (const fps of [30, 60, 120]) {
       const frames = fps * (capacitor ? 14 : 10)
       const spawnFrame = 5 * fps
 
-      blitz.reset(true, capacitor ? ['Satellite', 'Capacitor'] : [])
-      position.x = 0
+      blitz.reset('02', capacitor ? ['Satellite', 'Capacitor'] : [])
+      position.set(0, 0, 8)
       blitz.update(position, delta, false, true)
-      position.x = x
+      position.set(x, 0, 37)
       for (let frame = 1; frame <= frames; frame++) {
         assert.equal(blitz.walkFactor, 1.25)
         const spawn = blitz.update(position, delta, frame <= spawnFrame, false)
@@ -313,13 +319,13 @@ for (const fps of [30, 60, 120]) {
   })
 }
 
-test('leaving the relay cancels partial capture', () => {
+test('leaving the factory cancels partial capture', () => {
   const scene = new Scene()
-  const blitz = createBlitz(scene, () => {})
-  const position = new Vector3(0, 0, 8)
+  const blitz = createOperation(scene, () => {})
+  const position = new Vector3(0, 0, 37)
   const tick = () => blitz.update(position, .1, true, false)
 
-  blitz.reset(true, [])
+  blitz.reset('02', [])
   for (let frame = 0; frame < 29; frame++) {
     tick()
   }
@@ -391,4 +397,224 @@ test('only Argus can be selected and renaming preserves campaign and quick battl
   }
   storage.setItem = () => { throw new Error('storage blocked') }
   assert.equal(robotStorage.save({ model, name: 'Лев' }), false)
+})
+
+test('canyon accepts campaign armor and module effects', () => {
+  const modules = createCombatModules()
+  const battle = createCanyonBattle(createAshfallBounds('canyon'), { maxHp: 1100, absorb: modules.absorb })
+  const scout = battle.targets[0]
+  const player = scout.position.clone()
+
+  scout.ready = true
+  modules.reset('Dome')
+  modules.activate()
+  battle.hitEnemy('Satellite', scout.id)
+  assert.equal(scout.hp, scout.stats.hp - 24)
+  for (let frame = 0; frame < 120; frame++) {
+    modules.update(1 / 60)
+    battle.update(player, 1 / 60)
+  }
+  assert.ok(modules.getSnapshot().barrier < 200)
+  assert.equal(battle.hp, 1100)
+})
+
+test('campaign canyon keeps capture progress on respawn and unlocks the factory after Hammer', t => {
+  mockStorage(t)
+  const battle = createCanyonBattle(createAshfallBounds('canyon'), { maxHp: 1250 })
+  const attempt = career.start('normal')
+  const point = new Vector3()
+
+  assert.equal(career.start('normal', '02'), undefined)
+  for (const objective of APPROACH.slice(0, 3)) {
+    assert.equal(battle.objective, objective)
+    assert.equal(battle.boss.deployed, false)
+    point.set(objective.x, canyonHeight(objective.z), objective.z)
+    for (const guard of battle.guards.members) {
+      guard.ready = true
+      for (let shot = 0; shot < 100; shot++) {
+        battle.hitEnemy('Rocket', guard.id)
+      }
+    }
+    battle.update(point, 2)
+    battle.update(new Vector3(), 1)
+    assert.equal(battle.progress, 0)
+    assert.equal(battle.update(point, 3), true)
+    battle.respawn(false)
+    assert.equal(battle.hp, 1250)
+    assert.equal(battle.checkpoint, objective)
+  }
+  assert.equal(battle.victory, false)
+  battle.boss.ready = true
+  for (let shot = 0; shot < 100; shot++) {
+    battle.hitEnemy('Rocket', battle.boss.id)
+  }
+  assert.equal(battle.victory, true)
+  assert.equal(career.finish(attempt, battle.victory).earned, 100)
+  assert.ok(career.start('normal', '02'))
+})
+
+test('canyon streaming bounds live geometry, releases distant sections and supports backtracking', () => {
+  const scene = new Scene()
+  const stream = createCanyonStream(scene)
+  const disposed = new Set()
+  const geometries = new Set()
+  let peak = 0
+
+  for (const z of [0, 36, 68, 100, 132, 164, 196, 228, 260, 192, 128, 64, 0, 92]) {
+    stream.update(z)
+    const live = scene.children.map(({ geometry }) => geometry)
+    const vertices = live.reduce((sum, geometry) => sum + geometry.attributes.position.count, 0)
+
+    peak = Math.max(peak, vertices / 3)
+    assert.ok(live.length <= 5)
+    assert.ok(live.length >= 3)
+    for (const geometry of live) {
+      assert.equal(disposed.has(geometry), false)
+      if (!geometries.has(geometry)) {
+        geometries.add(geometry)
+        geometry.addEventListener('dispose', () => disposed.add(geometry))
+      }
+      assert.ok(Number.isFinite(geometry.boundingSphere.radius))
+      assert.equal(geometry.attributes.color.count, geometry.attributes.position.count)
+    }
+    assert.equal(geometries.size - disposed.size, live.length)
+  }
+  const stable = [...scene.children]
+
+  for (const z of [95, 96, 97, 94, 98]) {
+    stream.update(z)
+    assert.deepEqual(scene.children, stable)
+  }
+  console.info('Peak streamed canyon triangles:', peak)
+  stream.dispose()
+  assert.equal(scene.children.length, 0)
+  assert.equal(geometries.size, disposed.size)
+})
+
+test('switchbacks connect all checkpoints, boss and kit, slopes preserve jump offset', () => {
+  const { routes, constrain } = createAshfallBounds('canyon')
+  const from = new Vector3()
+  const position = new Vector3(4, 1.5, 64)
+  const step = new Vector3(0, 0, 1)
+
+  for (const { x, z } of [...APPROACH, MEDIC]) {
+    const target = new Vector3(x, canyonHeight(z), z)
+
+    assert.ok(routes.walkable(from, target) || routes.next(from, target))
+    from.copy(target)
+  }
+  for (let i = 0; i < 32; i++) {
+    step.set(0, 0, 1)
+    position.add(step)
+    constrain(position, step)
+    assert.equal(position.y, 1.5 + canyonHeight(position.z))
+  }
+  assert.equal(position.y, 6.5)
+})
+
+test('campaign streets connect the objectives and cover blocks sight and travel', () => {
+  const { routes, clearPath } = createAshfallBounds(true)
+  const origin = new Vector3()
+  const west = new Vector3(-37, 0, 0)
+  const south = new Vector3(0, 0, 37)
+  const east = new Vector3(38, 0, 0)
+  const behind = new Vector3(38, 0, 6)
+  const front = new Vector3(26, 0, 4.5)
+
+  assert.equal(createAshfallBounds().routes.walkable(origin, west), false)
+  for (const point of [west, south, east]) {
+    assert.ok(routes.walkable(origin, point))
+  }
+  for (const side of [-1, 1]) {
+    assert.ok(routes.walkable(south, new Vector3(side * 19, 0, 37)))
+    assert.ok(routes.walkable(east, new Vector3(38, 0, side * 15)))
+  }
+  assert.equal(clearPath(front, behind), false)
+  assert.equal(routes.walkable(front, behind), false)
+  assert.ok(routes.next(front, behind))
+})
+
+test('road edges and canyon strata meet across streamed section boundaries', () => {
+  const seam = (geometry, z) => {
+    const { position } = geometry.attributes
+    const coordinates = new Set()
+
+    for (let i = 0; i < position.count; i++) {
+      if (position.getZ(i) === z) {
+        coordinates.add([position.getX(i), position.getY(i)].join(','))
+      }
+    }
+    return coordinates
+  }
+  let previous = buildCanyonSection(-1)
+
+  for (let id = 0; id <= 8; id++) {
+    const current = buildCanyonSection(id)
+    const left = seam(previous, id * 32)
+    const right = seam(current, id * 32)
+
+    assert.ok([...left].filter(point => right.has(point)).length >= 37)
+    previous.dispose()
+    previous = current
+  }
+  previous.dispose()
+})
+
+test('canyon sky restores the original scene when switching maps', () => {
+  const scene = new Scene()
+  const sky = createCanyonSky(scene)
+
+  sky.show(true)
+  assert.ok(scene.fog)
+  sky.show(false)
+  assert.equal(scene.fog, null)
+  sky.show(true)
+  sky.dispose()
+  assert.equal(scene.fog, null)
+  assert.equal(scene.children.length, 0)
+})
+
+test('Argus can reach both canyon banks and slide along them during a dash', () => {
+  const { constrain, routes } = createAshfallBounds('canyon')
+
+  for (const side of [-1, 1]) {
+    const position = new Vector3(side * 22, .012, 10)
+    const step = new Vector3(side * 1.5, 0, .35)
+    const from = position.clone()
+
+    position.add(step)
+    constrain(position, step)
+    assert.ok(Math.abs(position.x * side - 23.075) < 1e-6)
+    assert.equal(position.z, 10.35)
+    assert.ok(routes.walkable(from, position))
+    assert.equal(routes.walkable(position, new Vector3(side * 25, 0, 10)), false)
+  }
+})
+
+test('approaches to a large rock stop at body clearance from its rendered faces', () => {
+  const scene = new Scene()
+  const stream = createCanyonStream(scene)
+  const { constrain, routes } = createAshfallBounds('canyon')
+  const center = new Vector3(7, 1, 22)
+
+  stream.update(22)
+  for (const angle of [0, Math.PI / 4, Math.PI / 2, Math.PI, Math.PI * 1.25, Math.PI * 1.5]) {
+    const toward = new Vector3(Math.cos(angle), 0, Math.sin(angle))
+    const from = center.clone().addScaledVector(toward, -10)
+    const position = from.clone()
+    const step = new Vector3()
+    const ray = new Raycaster()
+
+    for (let frame = 0; frame < 35; frame++) {
+      step.copy(toward).multiplyScalar(.15)
+      position.add(step)
+      constrain(position, step)
+    }
+    assert.ok(routes.walkable(from, position))
+    assert.equal(routes.walkable(position, center), false)
+    ray.set(position, toward)
+    const [hit] = ray.intersectObjects(scene.children)
+    assert.ok(hit && hit.distance >= .92 && hit.distance < 1.25, String(hit?.distance))
+  }
+  stream.dispose()
 })

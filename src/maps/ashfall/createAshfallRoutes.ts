@@ -1,5 +1,7 @@
 import { type Box3, Ray, Vector3 } from 'three'
 
+import { type CanyonRock } from '../canyon/canyonRocks'
+
 type Waypoint = {
   point: Vector3
   edges: Map<Waypoint, number>
@@ -10,7 +12,7 @@ type Waypoint = {
 
 type Sight = (from: Vector3, to: Vector3) => boolean
 
-export const createAshfallRoutes = (blocks: Box3[], radius: number, limit: number) => {
+export const createAshfallRoutes = (blocks: Box3[], radius: number, limit: number, rocks: readonly CanyonRock[]) => {
   const walls = blocks.map(block => block.clone().expandByScalar(radius - .001))
   const nodes: Waypoint[] = []
   const ray = new Ray()
@@ -25,6 +27,11 @@ export const createAshfallRoutes = (blocks: Box3[], radius: number, limit: numbe
     ray.direction.normalize()
     for (const wall of walls) {
       if (ray.intersectBox(wall, hit) && ray.origin.distanceTo(hit) < length) {
+        return false
+      }
+    }
+    for (const rock of rocks) {
+      if (rock.distance(ray, radius - .001) < length) {
         return false
       }
     }
@@ -53,6 +60,14 @@ export const createAshfallRoutes = (blocks: Box3[], radius: number, limit: numbe
   for (const side of [-1, 1]) {
     addPoint(side * limit, 0)
     addPoint(0, side * limit)
+  }
+
+  for (const { x, z, width, depth } of rocks) {
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        addPoint(x + side * (width / 2 + radius), z + end * (depth / 2 + radius))
+      }
+    }
   }
 
   // Leave clearance at corners, including where two expanded obstacles overlap.

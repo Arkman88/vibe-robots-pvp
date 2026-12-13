@@ -14,6 +14,7 @@ import { createArgusAim } from '../robots/argus/createArgusAim'
 const TURN_RADIANS_PER_SECOND = 2.5 * Math.PI
 
 type ControllerOptions = {
+  pointerLock?: boolean
   onModule?: () => void
   dashSeconds?: number
   touch?: TouchInput
@@ -29,7 +30,7 @@ type ControllerOptions = {
 }
 
 export const createPlayerController = ({
-  onModule, dashSeconds, touch, effects, scene, model, animations, camera, canvas, onStep, onWalk, onActionSound
+  pointerLock = true, onModule, dashSeconds, touch, effects, scene, model, animations, camera, canvas, onStep, onWalk, onActionSound
 }: ControllerOptions) => {
   const maneuver = createArgusManeuver(model, dashSeconds)
   const motion = createArgusMotionEffects(scene, model)
@@ -121,7 +122,7 @@ export const createPlayerController = ({
     if (paused === false && (button === 0 || button === 2)) {
       if (document.pointerLockElement === canvas) {
         action(button === 0 ? 'fire' : 'rocket', true)
-      } else if (button === 0) {
+      } else if (pointerLock && button === 0) {
         void canvas.requestPointerLock?.()
       }
     }

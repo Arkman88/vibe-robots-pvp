@@ -79,6 +79,7 @@ const setup = (t, map = district.scene, effectsVolume, difficulty) => {
   return { sounds, tracks, hits, scene, duel, enemy, player, run }
 }
 
+const { createCanyonWalker } = await import('../src/modelViewer/createCanyonWalker.ts')
 hooks.deregister()
 
 test('enemy waits, fires a burst and stops after defeat', t => {
@@ -1162,8 +1163,8 @@ const mixedBattle = async (t, mission) => {
   }
   mockSounds(t)
   const squad = createEnemySquad({
-    scene, damage, duel, roster, district: assets.district,
-    bounds: createAshfallBounds(), audible: () => false, play() {}
+    scene, damage, duel, roster, mission, district: assets.district,
+    bounds: createAshfallBounds(Boolean(mission)), audible: () => false, play() {}
   })
 
   t.after(() => {
@@ -1514,4 +1515,85 @@ test('commander squad has independent guards and drops the shield on the final g
     squad.update(player, .01)
     assert.equal(shield.visible, guard === left)
   }
+})
+
+test('campaign sentries wait behind cover and respond individually to sight or damage', t => {
+  const scene = new Scene()
+  const duel = createDuel(() => {})
+  const damage = createDamageVisuals(scene)
+  const player = new Vector3()
+
+  mockSounds(t)
+  duel.reset(undefined, 3, 1000, '03')
+  const squad = createEnemySquad({
+    scene, district: new Object3D(), bounds: createAshfallBounds(true), mission: '03',
+    damage, duel, roster: argusRoster(new Object3D()), audible: () => false, play() {}
+  })
+  const [boss, north, south] = squad.members
+  const start = squad.members.map(({ model }) => model.position.clone())
+  const advance = () => {
+    for (let frame = 0; frame < 60; frame++) {
+      squad.update(player, 1 / 60)
+    }
+  }
+
+  t.after(() => {
+    squad.dispose()
+    damage.dispose()
+  })
+  duel.start()
+  advance()
+  player.set(26, 0, 4.5)
+  advance()
+  assert.deepEqual(squad.members.map(({ model }) => model.position), start)
+  player.set(0, 0, 0)
+  duel.hitEnemy('Bullet', 1)
+  advance()
+  assert.ok(north.model.position.distanceTo(start[1]) > .1)
+  assert.deepEqual(south.model.position, start[2])
+  player.set(38, 0, 24)
+  advance()
+  assert.ok(south.model.position.distanceTo(start[2]) > .1)
+  assert.deepEqual(boss.model.position, start[0])
+})
+
+test('Argus exploration follows camera heading, resets at checkpoints and releases the scene', async t => {
+  const { createTouchInput } = await import('../src/player/createTouchInput.ts')
+  const scene = new Scene()
+  const camera = new PerspectiveCamera()
+  const canvas = Object.assign(new EventTarget(), { focus() {}, requestPointerLock: assert.fail })
+  const touch = createTouchInput()
+  const target = new Vector3()
+
+  globalThis.window = new EventTarget()
+  globalThis.document = new EventTarget()
+  t.after(() => {
+    delete globalThis.window
+    delete globalThis.document
+  })
+  t.mock.method(GLTFLoader.prototype, 'loadAsync', path => load(path.slice(8, -4)))
+  const walker = await createCanyonWalker({ scene, camera, canvas, touch })
+
+  camera.rotation.set(-.25, Math.PI, 0, 'YXZ')
+  walker.start(0)
+  canvas.dispatchEvent(Object.assign(new Event('mousedown'), { button: 0 }))
+  window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyW', repeat: false }))
+  for (let frame = 0; frame < 60; frame++) {
+    walker.move(1 / 60)
+    target.copy(walker.position)
+    target.y += 1.85
+    camera.position.set(0, 2, -8).add(target)
+    walker.follow(target, 1 / 60)
+  }
+  assert.ok(walker.position.z > 2)
+  walker.action('jump')
+  walker.move(.25)
+  assert.ok(walker.position.y > .5)
+  walker.start(144)
+  assert.deepEqual(walker.position, new Vector3(8, 5.012, 144))
+  walker.stop()
+  assert.equal(scene.children.length, 0)
+  walker.start(248)
+  walker.dispose()
+  assert.equal(scene.children.length, 0)
 })

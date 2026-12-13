@@ -57,6 +57,10 @@ export const createEnemy = ({ robot, lod, wreck, difficulty = DEFAULT_DIFFICULTY
 
   position.set(spawn.x, GROUND_Y, spawn.z)
   enemy.rotation.set(0, Math.atan2(-spawn.x, -spawn.z), 0)
+  // Mid-mission Argus spawns clone the live player after the rack is mounted.
+  if (robot === 'Argus') {
+    enemy.getObjectByName('ModuleRack')?.removeFromParent()
+  }
   enemy.traverse(part => {
     if (robot === 'Argus' && part instanceof Mesh && part.material instanceof MeshStandardMaterial) {
       const material = part.material.clone()
@@ -88,7 +92,7 @@ export const createEnemy = ({ robot, lod, wreck, difficulty = DEFAULT_DIFFICULTY
       }
     },
     restore(x: number, z: number, yaw: number) {
-      position.set(x, GROUND_Y, z)
+      position.set(x, GROUND_Y + bounds.elevation(z), z)
       enemy.rotation.y = yaw
       sync(position)
     },
@@ -114,6 +118,10 @@ export const createEnemy = ({ robot, lod, wreck, difficulty = DEFAULT_DIFFICULTY
         player.add(offset)
         displacement.add(offset)
       }
+    },
+    idle(delta: number) {
+      animation.transition(idle)
+      mixer.update(delta)
     },
     update(player: Vector3, delta: number, neighbors: readonly Box3[] = NO_NEIGHBORS) {
       const distance = offset.subVectors(player, position).setY(0).length()
