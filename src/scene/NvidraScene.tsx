@@ -26,7 +26,7 @@ import { TouchControls } from '../ui/TouchControls'
 import { createTouchInput, type TouchAction } from '../player/createTouchInput'
 import { DEFAULT_DIFFICULTY, type Battle } from '../ai/difficulty'
 import { RobotSetup } from '../ui/RobotSetup'
-import { robotStorage, type RobotProfile } from '../storage/robotProfile'
+import { useRobotProfile } from '../storage/useRobotProfile'
 import { GameMenu } from '../ui/GameMenu'
 import { createGameStorage, type SaveGame, type Settings } from '../storage/createGameStorage'
 import { createCombatHud } from '../ui/createCombatHud'
@@ -66,9 +66,8 @@ type SceneProps = { onLeave: () => void, touchMode: boolean, blocked: boolean }
 
 export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
   const [health, setHealth] = useState<Health>(() => ({ player: MAX_HP, enemies: SPAWNS.map(() => ENEMY_MAX_HP) }))
-  const [robotProfile, setRobotProfile] = useState<RobotProfile | undefined>(robotStorage.read)
+  const { robotProfile, select, synced } = useRobotProfile()
   const [editingRobot, setEditingRobot] = useState(false)
-  const selectedModel = useRef<RobotProfile['model']>(robotProfile?.model ?? 'Argus')
   const [assets, setAssets] = useState<Awaited<ReturnType<typeof loadAshfallAssets>>>()
   const [maxHp, setMaxHp] = useState(MAX_HP)
   const [damageEvent, setDamageEvent] = useState(0)
@@ -339,9 +338,8 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
           let attempt: string | undefined
           let ending: ReturnType<typeof createBattleEnding> | undefined
           let { difficulty } = battle
-          const argus = roster[2]
-          let entry: typeof roster[number] = argus
-          let player = entry.model
+          const entry = roster[2]
+          const player = entry.model
           const rack = createModuleRack(player, equipment)
           const moduleEffects = createModuleEffects(scene, player, rack.emitter, modules, {
             enemyHp: id => combat().enemyHp(id),
@@ -354,7 +352,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
               : mission === '03' ? [roster[2], roster[1], roster[1]] : mission === '02' ? [roster[1]] : roster
           })
           let squad = spawnSquad()
-          let sensor = player.getObjectByName('Sensor')
+          const sensor = player.getObjectByName('Sensor')
           const bindPlayer = () => {
             const { robot, animations } = entry
 
@@ -491,10 +489,6 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             squad.dispose()
             damage.reset()
             player.visible = true
-            player.removeFromParent()
-            entry = attempt ? argus : roster.find(({ robot }) => robot === selectedModel.current) ?? argus
-            player = entry.model
-            sensor = player.getObjectByName('Sensor')
             scene.add(player)
             difficulty = nextBattle.difficulty
             setBattle(nextBattle)
@@ -781,11 +775,10 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
       <button className="resume" onClick={() => restart.current?.({ ...battle, difficulty: settings.difficulty })}>Начать заново</button>
       <button onClick={() => setMenu('main')}>В главное меню</button>
     </header>}
-    {status === '' && assets && (!robotProfile || editingRobot) && <RobotSetup roster={assets.roster} profile={robotProfile}
+    {status === '' && assets && (!robotProfile || editingRobot) && <RobotSetup roster={assets.roster} profile={robotProfile} synced={synced}
       onBack={robotProfile ? () => setEditingRobot(false) : onLeave}
-      onSelect={selected => {
-        selectedModel.current = selected.model
-        setRobotProfile(selected)
+      onSelect={(selected, saved) => {
+        select(selected, saved)
         setEditingRobot(false)
       }} />}
     {status === '' && robotProfile && !editingRobot && paused && menu !== 'checkpoint' && menu !== 'result' && careerOpen === false && <GameMenu

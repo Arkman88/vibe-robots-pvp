@@ -392,8 +392,8 @@ test('changing model and nickname preserves campaign and quick battle saves', t 
   assert.equal(career.read().xp, 100)
   assert.equal(data.get(quick), 'quick battle')
   for (const model of ['Scout', 'Assault']) {
-    assert.equal(robotStorage.save({ model, name: 'Лев' }), true)
-    assert.deepEqual(robotStorage.read(), { model, name: 'Лев' })
+    data.set(key, JSON.stringify({ model, name: 'Лев' }))
+    assert.deepEqual(robotStorage.read(), { model: 'Argus', name: 'Лев' })
     assert.equal(career.read().xp, 100)
     assert.equal(data.get(quick), 'quick battle')
   }

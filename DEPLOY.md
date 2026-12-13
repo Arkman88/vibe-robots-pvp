@@ -1,6 +1,6 @@
 # Публикация Ashfall
 
-Игра опубликована на [viberobots.ru](https://viberobots.ru/). На Ubuntu работает Caddy с установленным вручную сертификатом для viberobots.ru и www. HTTP перенаправляется на HTTPS. Node.js на сервере не нужен. GitHub Actions собирает игру и отправляет только содержимое `dist`.
+Игра опубликована на [viberobots.ru](https://viberobots.ru/). На Ubuntu работает Caddy с установленным вручную сертификатом для viberobots.ru и www. HTTP перенаправляется на HTTPS. Для статики Node.js на сервере не нужен. Отдельный API профилей описан в разделе 7. GitHub Actions собирает игру и отправляет только содержимое `dist`.
 
 Сервер и GitHub уже настроены. Для обновления игры достаточно push в main. Для повторной публикации запусти [Ashfall → Run workflow](https://github.com/Arkman88/vibe-robots-pvp/actions/workflows/game.yml). Инструкция ниже предназначена для развёртывания на новом сервере. Не перезаписывай действующие ключи.
 
@@ -193,3 +193,51 @@ sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
 ```
 
 Раз в минуту сервис от пользователя caddy читает журналы, включая gzip-архивы, и атомарно заменяет /var/lib/vibe-admin/report.html. Если время отчёта перестало меняться, проверь `systemctl status vibe-admin.timer` и `journalctl -u vibe-admin.service -n 20`. В дни до начала сбора и при отсутствии записей отображаются нули.
+
+## 7. Гостевые профили
+
+13 декабря 2026 года API и клиент опубликованы на https://viberobots.ru. Сборка сайта работает и при недоступном API. GitHub Actions публикует только клиент. В профиле синхронизируются ник и модель Argus. На первом устройстве выбери «Настройки» → «Профиль» → «Связать устройства» → «Создать код». На втором введи его через «Связать устройства» при первом входе или в профиле. POST /api/profile/link с null выдаёт одноразовый код на 10 минут для действующей сессии. Новый код заменяет предыдущий для этой сессии. POST с кодом в JSON-строке выдаёт отдельную cookie того же игрока. Кампания остаётся локальной. Для доступа к гостю нужна cookie vibe_guest на том же устройстве. Удаление или истечение cookie после 180 дней приведёт к созданию нового ID из локальной копии при следующей синхронизации. Ник может повторяться.
+
+### Локальная разработка
+
+Нужны Node.js 24, npm ci и PostgreSQL с утилитами командной строки. В рабочей папке на Mac кластер, роль и таблицы уже созданы. После перезагрузки запусти кластер, если он остановлен, затем API. В отдельном терминале запусти npm run dev на http://localhost:5173. Для другого адреса задай точный ORIGIN через npm run api.
+
+```sh
+pg_ctl -D .tmp/profile-db status
+pg_ctl -D .tmp/profile-db -l .tmp/profile-db/server.log -o "-k $PWD/.tmp/profile-db -h ''" start
+npm run api:local
+```
+
+Для первого запуска в новой рабочей папке сначала создай кластер. Локальная аутентификация trust рассчитана на приватный каталог initdb с правами 0700 и отключённый TCP. Не удаляй .tmp/profile-db при очистке временных файлов.
+
+```sh
+mkdir -p .tmp
+initdb -D .tmp/profile-db --auth-local=trust --auth-host=reject -E UTF8 --locale=C
+pg_ctl -D .tmp/profile-db -l .tmp/profile-db/server.log -o "-k $PWD/.tmp/profile-db -h ''" start
+export PGHOST="$PWD/.tmp/profile-db"
+createdb vibe_profiles
+psql -d vibe_profiles -v ON_ERROR_STOP=1 -f server/schema.sql
+psql -d vibe_profiles -v ON_ERROR_STOP=1 -c 'CREATE ROLE vibe_api LOGIN; REVOKE CREATE ON SCHEMA public FROM PUBLIC; GRANT SELECT, INSERT, UPDATE ON players TO vibe_api; GRANT SELECT, INSERT, DELETE, UPDATE(link_hash,link_until) ON guest_sessions TO vibe_api;'
+```
+
+Интеграционный тест создаёт случайную схему в локальной базе и удаляет её после прогона. Запускай от владельца базы.
+
+```sh
+PGHOST="$PWD/.tmp/profile-db" PGDATABASE=vibe_profiles node --test server/profile.integration.mjs
+```
+
+Останови API через Ctrl+C, затем кластер через `pg_ctl -D .tmp/profile-db stop`.
+
+### Публикация API отдельно от сайта
+
+На Ubuntu 26.04 установлены PostgreSQL 18 и Node.js 22 из apt. В сборке Node.js отключена поддержка TypeScript. Команда `npm run build:api` создаёт .tmp/profile-build/profileServer.js. В сборку входит общая проверка профиля из src/storage/robotProfile.ts. Драйвер pg устанавливается отдельно. GitHub Actions продолжает публиковать только dist.
+
+1. На новом сервере создай одноимённые системного пользователя без shell и роль PostgreSQL vibe_api. Создай базу vibe_profiles от владельца postgres. Используй локальный Unix-сокет /var/run/postgresql и peer. Примени server/schema.sql и выдай права на таблицы из локального примера. Базу и роли при обновлении не пересоздавай.
+2. Подготовь новый каталог release.* под /opt/vibe-profile. Помести в корень profileServer.js, package.json и package-lock.json, сохрани структуру server/deploy и server/schema.sql. Установи зависимости через npm ci --omit=dev --ignore-scripts в отдельной папке сборки. В текущий релиз переданы только pg и его зависимости без React и Three.js. Файлы принадлежат root и доступны для чтения vibe_api. Сохрани старую цель current и атомарно переключи ссылку на новый релиз.
+3. Установи файлы server/deploy/vibe-profile* с правами 0644 в /etc/systemd/system. Для /var/backups/vibe-profile задай postgres:postgres и 0700. Выполни systemctl daemon-reload, systemctl enable --now vibe-profile.service vibe-profile-backup.timer. При обновлении перезапусти vibe-profile.service. Проверь локальный порт 127.0.0.1:18642. Сервис ограничивает число запросов за минуту с одного IP до 120, создание гостей до 12 и операции привязки до 20.
+4. В блоке viberobots.ru в /etc/caddy/Caddyfile после импорта админки подключён `import /opt/vibe-profile/current/server/deploy/Caddyfile`. Он проксирует оба маршрута и задаёт X-Profile-Address по адресу соединения. Перед перезагрузкой выполни caddy validate --config /etc/caddy/Caddyfile. На сервере сохранён Caddyfile.pre-profile. При откате первого запуска убери только импорт профилей, проверь конфигурацию и перезагрузи Caddy. Для последующих откатов верни ссылку на предыдущую совместимую версию API и перезапусти сервис. Базу сохрани.
+5. Проверь POST /api/profile с Origin сайта, Content-Type application/json и телом null. Без cookie ожидается HTTP 200 и null. POST с валидным профилем создаёт гостя или возвращает текущий профиль. PUT записывает изменения для сессии, при её отсутствии создаёт гостя.
+
+### Резервные копии профилей
+
+vibe-profile-backup.timer ежедневно в 03:10 UTC запускает backup.sh. После очистки истёкших сессий создаётся архив pg_dump в /var/backups/vibe-profile на том же сервере. После успешной проверки списка содержимого удаляются архивы старше 14 полных суток по правилу find -mtime +14. Внешняя копия не настроена. Для внеочередной копии используй `systemctl start vibe-profile-backup.service`. Проверяй восстановление через `pg_restore -e -d ИМЯ_ОТДЕЛЬНОЙ_ПУСТОЙ_БАЗЫ ПУТЬ_К_АРХИВУ` от postgres. Первый архив без игроков успешно восстановлен в отдельной тестовой базе 13 декабря.

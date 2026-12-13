@@ -3,18 +3,29 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "imports": {
+    "#link-profile": "./server/linkProfile.ts",
+    "#profile-limits": "./server/profileLimits.ts",
+    "#robot-profile": "./src/storage/robotProfile.ts"
+  },
   "scripts": {
+    "api": "node server/profileServer.ts",
+    "api:local": "PGHOST=$PWD/.tmp/profile-db PGDATABASE=vibe_profiles PGUSER=vibe_api ORIGIN=http://localhost:5173 npm run api",
     "audio:ogg": "python3 scripts/convert_ogg.py",
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "build:api": "vite build --ssr server/profileServer.ts --target node22 --outDir .tmp/profile-build"
   },
   "dependencies": {
+    "pg": "^8.23.1",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",

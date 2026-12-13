@@ -1,7 +1,5 @@
-import { type Robot } from '../robots/robotCatalog'
-
-export const PLAYER_MODELS = ['Argus', 'Assault', 'Scout'] as const satisfies readonly Robot[]
-export type RobotProfile = { model: typeof PLAYER_MODELS[number], name: string }
+export const PLAYER_MODEL = 'Argus'
+export type RobotProfile = { model: typeof PLAYER_MODEL, name: string }
 export const NAME_LIMIT = 20
 const KEY = 'vibe-robots-pvp.robot.v1'
 
@@ -9,30 +7,39 @@ const parseName = (value: unknown): string | undefined => {
   if (typeof value === 'string') {
     const name = value.trim()
 
-    if (name.length <= NAME_LIMIT && /[\p{L}\p{N}]/u.test(name) && !/[\p{Cc}\p{Cf}]/u.test(name)) {
+    if (name.length <= NAME_LIMIT && /[\p{L}\p{N}]/u.test(name) && !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(name)) {
       return name
+    }
+  }
+}
+
+export const parseProfile = (saved: unknown): RobotProfile | undefined => {
+  if (saved && typeof saved === 'object' && 'model' in saved && 'name' in saved) {
+    const { model } = saved
+    const name = parseName(saved.name)
+
+    if (name && (model === PLAYER_MODEL || model === 'Scout' || model === 'Assault')) {
+      return { model: PLAYER_MODEL, name }
     }
   }
 }
 
 export const robotStorage = {
   parseName,
-  read(): RobotProfile | undefined {
+  snapshot() {
     try {
       const raw = localStorage.getItem(KEY)
       const saved: unknown = raw && JSON.parse(raw)
+      const profile = parseProfile(saved)
+      const pending = Boolean(saved && typeof saved === 'object' && 'pending' in saved && saved.pending === true)
 
-      if (saved && typeof saved === 'object' && 'model' in saved && 'name' in saved) {
-        const model = PLAYER_MODELS.find(id => id === saved.model)
-        const name = parseName(saved.name)
-
-        if (model && name) {
-          return { model, name }
-        }
-      }
+      return { profile, pending }
     } catch {
       return undefined
     }
+  },
+  read(): RobotProfile | undefined {
+    return robotStorage.snapshot()?.profile
   },
   previousName() {
     try {
@@ -46,12 +53,12 @@ export const robotStorage = {
       return undefined
     }
   },
-  save({ model, name }: RobotProfile) {
+  save({ model, name }: RobotProfile, pending = true) {
     const valid = parseName(name)
 
     if (valid) {
       try {
-        localStorage.setItem(KEY, JSON.stringify({ model, name: valid }))
+        localStorage.setItem(KEY, JSON.stringify({ model, name: valid, pending }))
         return true
       } catch {
         return false

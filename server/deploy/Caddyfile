@@ -1,0 +1,6 @@
+@profiles path /api/profile /api/profile/link
+handle @profiles {
+    reverse_proxy 127.0.0.1:18642 {
+        header_up X-Profile-Address {remote_host}
+    }
+}

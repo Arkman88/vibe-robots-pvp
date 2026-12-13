@@ -1,0 +1,20 @@
+[Unit]
+Description=Vibe Robots profile API
+After=postgresql.service network.target
+Wants=postgresql.service
+
+[Service]
+User=vibe_api
+WorkingDirectory=/opt/vibe-profile/current
+ExecStart=/usr/bin/node profileServer.js
+Environment=ORIGIN=https://viberobots.ru PGHOST=/var/run/postgresql PGDATABASE=vibe_profiles PGUSER=vibe_api
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
