@@ -12,8 +12,10 @@ import { RELOAD_SECONDS } from '../robots/argus/weapons/createArgusAmmo'
 import { HangarPreview } from './HangarPreview'
 import './hangar.css'
 
+export type HangarMode = 'talents' | 'upgrade'
+
 type HangarProps = {
-  mode: 'talents' | 'upgrade'
+  mode: HangarMode
   asset: GLTF
   profile: Profile
   onClose: () => void

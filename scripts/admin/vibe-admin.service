@@ -1,0 +1,13 @@
+[Unit]
+Description=Generate Vibe Robots visit report
+
+[Service]
+Type=oneshot
+User=caddy
+StateDirectory=vibe-admin
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -B /opt/vibe-admin/adminReport.py /var/log/caddy /var/lib/vibe-admin/report.html
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateNetwork=true

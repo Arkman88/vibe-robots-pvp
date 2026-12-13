@@ -8,8 +8,10 @@ from zoneinfo import ZoneInfo
 EVENTS = {204: 'site', 202: 'game'}
 
 
-def report(lines):
-    timezone = ZoneInfo('Europe/Moscow')
+MOSCOW = ZoneInfo('Europe/Moscow')
+
+
+def summarize(lines):
     daily = defaultdict(Counter)
     totals = Counter()
 
@@ -18,11 +20,17 @@ def report(lines):
             row = json.loads(line)
             event = EVENTS.get(row['status'])
             if event:
-                day = datetime.fromtimestamp(row['ts'], timezone).date()
+                day = datetime.fromtimestamp(row['ts'], MOSCOW).date()
                 daily[day][event] += 1
                 totals[event] += 1
         except (ValueError, KeyError, TypeError, OverflowError, OSError):
             print('Пропущена повреждённая запись', file=sys.stderr)
+
+    return daily, totals
+
+
+def report(lines):
+    daily, totals = summarize(lines)
 
     print('Дата (МСК)       Сайт       Игра')
     for day, counts in sorted(daily.items()):

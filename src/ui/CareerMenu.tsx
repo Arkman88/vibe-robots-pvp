@@ -2,11 +2,10 @@ import { useState } from 'react'
 
 import { type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 
-import { Hangar } from './Hangar'
+import { Hangar, type HangarMode } from './Hangar'
 import { MODULES } from '../career/modules'
 import { type Loadout } from '../career/loadout'
 import { CAMPAIGN, MISSIONS, type Mission } from '../career/campaign'
-import { type Section } from './GameMenu'
 import { DIFFICULTIES, type Difficulty } from '../ai/difficulty'
 import { BOOST } from '../career/createOperation'
 import { career, type Performance } from '../career/career'
@@ -18,7 +17,6 @@ import './career.css'
 export type CareerOutcome = { id: string, victory: boolean, mission: Mission, performance: Performance }
 
 type CareerProps = {
-  section: Section
   asset: GLTF
   difficulty: Difficulty
   outcome?: CareerOutcome
@@ -26,7 +24,8 @@ type CareerProps = {
   onStart: (difficulty: Difficulty, id: string, loadout: Loadout, mission: Mission) => void
 }
 
-export const CareerMenu = ({ section, asset, difficulty, outcome, onBack, onStart }: CareerProps) => {
+export const CareerMenu = ({ asset, difficulty, outcome, onBack, onStart }: CareerProps) => {
+  const [mode, setMode] = useState<HangarMode>()
   const [profile, setProfile] = useState(career.read)
   const [level, setLevel] = useState(difficulty)
   const [failed, setFailed] = useState(false)
@@ -60,8 +59,13 @@ export const CareerMenu = ({ section, asset, difficulty, outcome, onBack, onStar
     setProfile(career.read())
   }
 
-  if (section !== 'story' && profile) {
-    return <Hangar mode={section} asset={asset} profile={profile} onClose={onBack} />
+  const closeHangar = () => {
+    setProfile(career.read())
+    setMode(undefined)
+  }
+
+  if (mode && profile) {
+    return <Hangar mode={mode} asset={asset} profile={profile} onClose={closeHangar} />
   }
 
   return <header className="pause-menu battle-setup career">
@@ -72,6 +76,10 @@ export const CareerMenu = ({ section, asset, difficulty, outcome, onBack, onStar
         <b>{robot} · Ур. {points + 1} · Свободно очков {points - profile.argus.loadout.talents.length}</b>
         <span>{xp} / {XP_LIMIT} XP</span>
         <progress max={XP_LIMIT} value={xp} />
+      </div>
+      <div role="group" aria-label="Ангар">
+        <button disabled={Boolean(pending)} onClick={() => setMode('talents')}>Таланты</button>
+        <button disabled={Boolean(pending)} onClick={() => setMode('upgrade')}>Апгрейд</button>
       </div>
       {report && <div className="career-next">
         {CAMPAIGN[report.mission].title} · {DIFFICULTY_LABELS[report.difficulty]} · +{report.earned} XP

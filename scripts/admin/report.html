@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Посещения · Vibe Robots</title>
+<style>
+* {{box-sizing:border-box}}
+body {{margin:0;background:#0e141a;color:#eef3f7;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}}
+main {{max-width:920px;margin:auto;padding:clamp(16px,5vw,52px) 16px}}
+header,section,article div {{display:flex;justify-content:space-between;align-items:center;gap:12px}}
+header {{font:bold 13px monospace;letter-spacing:2px}}
+a {{color:inherit;border:1px solid #485663;border-radius:6px;padding:8px 12px;letter-spacing:0;text-decoration:none}}
+a:hover {{background:#293944}}
+h1 {{font-size:clamp(32px,6vw,52px);margin:32px 0 0;letter-spacing:-.04em}}
+p,article {{color:#b4c2cf}}
+p {{margin:4px 0 24px;font-size:14px}}
+section {{margin:14px 0 32px;flex-wrap:wrap}}
+article {{flex:1 1 190px;background:#19232d;padding:18px;border-radius:10px}}
+article div {{font-size:clamp(22px,4vw,32px);margin-top:8px}}
+b,td:nth-child(2) {{color:#ffc16e}}
+strong,td:nth-child(3) {{color:#69ded2}}
+table {{width:100%;border-collapse:collapse;font-size:14px}}
+th,td {{text-align:right;padding:10px 4px;border-bottom:1px solid #293641}}
+th:first-child {{text-align:left;font-weight:500}}
+th:last-child {{width:45%}}
+i {{display:block;background:#ffc16e;height:5px;margin:3px 0 3px 10px;border-radius:2px}}
+i+i {{background:#69ded2}}
+tbody tr:hover {{background:#19232d}}
+</style>
+<main>
+<header>VIBE ROBOTS <a href="/admin">Обновить</a></header>
+<h1>Посещения</h1>
+<p>Обновлено {updated} МСК · Данные обновляются каждую минуту</p>
+<b>Заходы на сайт</b>　<strong>Входы в игру</strong>
+<section>{cards}</section>
+<h2>По дням</h2>
+<p>За весь доступный период в журнале — <b>{site}</b> на сайт и <strong>{game}</strong> в игру.
+Повторные заходы учитываются. Вход в игру засчитывается после загрузки сцены.</p>
+<table>
+<thead><tr><th>Дата</th><th>Сайт</th><th>Игра</th><th aria-hidden="true"></th></tr></thead>
+<tbody>{rows}</tbody>
+</table>
+</main>
+</html>

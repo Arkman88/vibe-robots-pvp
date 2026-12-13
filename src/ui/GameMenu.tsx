@@ -12,13 +12,12 @@ const SLIDERS = [
   { key: 'sensitivity', label: 'Чувствительность мыши', min: .5, max: 2, step: .1 }
 ] as const
 
-export type Section = 'story' | 'talents' | 'upgrade'
 
 type MenuProps = {
   missionTitle?: string
   robotName: string
   onEditRobot: () => void
-  onCareer?: (section: Section) => void
+  onCareer?: () => void
   musicAvailable: boolean
   onLeave: () => void
   onMainMenu?: () => void
@@ -61,10 +60,8 @@ export const GameMenu = ({ missionTitle, robotName, onEditRobot, battle, onCaree
         <button className="robot-link" onClick={onEditRobot}>
           <bdi>{robotName}</bdi><small>Переименовать Argus</small>
         </button>
-        <button className="resume" onClick={() => onCareer('story')}>Кампания</button>
+        <button className="resume" onClick={onCareer}>Кампания</button>
         <button onClick={() => setPage('battle')}>Быстрый бой</button>
-        <button onClick={() => onCareer('talents')}>Таланты</button>
-        <button onClick={() => onCareer('upgrade')}>Апгрейд</button>
       </> : <button className="resume" onClick={onContinue}>Продолжить</button>}
       <button onClick={() => setPage('settings')}>Настройки</button>
       {onMainMenu

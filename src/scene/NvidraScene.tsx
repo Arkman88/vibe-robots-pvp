@@ -27,7 +27,7 @@ import { createTouchInput, type TouchAction } from '../player/createTouchInput'
 import { DEFAULT_DIFFICULTY, type Battle } from '../ai/difficulty'
 import { RobotSetup } from '../ui/RobotSetup'
 import { robotStorage, type RobotProfile } from '../storage/robotProfile'
-import { GameMenu, type Section } from '../ui/GameMenu'
+import { GameMenu } from '../ui/GameMenu'
 import { createGameStorage, type SaveGame, type Settings } from '../storage/createGameStorage'
 import { createCombatHud } from '../ui/createCombatHud'
 import { createCombatFeedback } from '../combat/createCombatFeedback'
@@ -84,8 +84,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
   const [touch] = useState(() => touchMode ? createTouchInput() : undefined)
   const touchAction = useRef<((action: TouchAction, pressed: boolean) => void) | null>(null)
   const [saved, setSaved] = useState(storage.load)
-  const [section, setSection] = useState<Section>()
-  const careerOpen = section !== undefined
+  const [careerOpen, setCareerOpen] = useState(false)
   const [outcome, setOutcome] = useState<CareerOutcome>()
   const labels = useRef<HTMLDivElement>(null)
   const retryPoint = useRef<(() => void) | null>(null)
@@ -103,7 +102,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
     setBattle({ count: game?.enemies.length ?? SPAWNS.length, difficulty: game?.difficulty ?? DEFAULT_DIFFICULTY })
     setMenu('start')
     setActiveMission(undefined)
-    setSection(undefined)
+    setCareerOpen(false)
     setOutcome(undefined)
   }
   const paused = menu !== null
@@ -456,7 +455,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             ending = undefined
             attempt = attemptId
             setActiveMission(attempt ? mission : undefined)
-            setSection(undefined)
+            setCareerOpen(false)
             setOutcome(undefined)
             canyon = Boolean(attempt) && mission === '01'
             const hasKit = Boolean(attempt) && !canyon
@@ -694,7 +693,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
               ending = createBattleEnding(current, () => {
                 if (report) {
                   setOutcome(report)
-                  setSection('story')
+                  setCareerOpen(true)
                 }
                 setMenu(retry ? 'checkpoint' : 'result')
               })
@@ -757,8 +756,8 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
         }}>
         {touch ? 'Ⅱ' : 'Ⅱ　ESC'}
       </button>}
-    {status === '' && careerOpen && asset && <CareerMenu section={section} asset={asset} difficulty={battle.difficulty} outcome={outcome}
-      onBack={outcome ? returnToMenu : () => setSection(undefined)}
+    {status === '' && careerOpen && asset && <CareerMenu asset={asset} difficulty={battle.difficulty} outcome={outcome}
+      onBack={outcome ? returnToMenu : () => setCareerOpen(false)}
       onStart={(difficulty, id, loadout, mission) => restart.current?.({ difficulty, count: CAMPAIGN[mission].count }, undefined, id, loadout, mission)} />}
     {menu === 'checkpoint' && <header className="pause-menu">
       <h2 role="status">Аргус уничтожен</h2>
@@ -779,7 +778,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
       }} />}
     {status === '' && robotProfile && !editingRobot && paused && menu !== 'checkpoint' && menu !== 'result' && careerOpen === false && <GameMenu
       missionTitle={activeMission && CAMPAIGN[activeMission].title} robotName={robotProfile.name} onEditRobot={() => setEditingRobot(true)}
-      onCareer={menu === 'pause' ? undefined : setSection}
+      onCareer={menu === 'pause' ? undefined : () => setCareerOpen(true)}
       onLeave={onLeave} musicAvailable={Boolean(musicUrl)} canContinue={canContinue}
       onMainMenu={menu === 'pause' ? inCareer ? returnToMenu : () => setMenu('main') : undefined}
       onContinue={menu === 'start' ? () => restart.current?.(battle, saved ?? undefined) : resume}

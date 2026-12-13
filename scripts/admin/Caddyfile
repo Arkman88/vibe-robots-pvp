@@ -1,0 +1,14 @@
+@admin path /admin /admin/*
+handle @admin {
+    header {
+        Cache-Control "private, no-store"
+        X-Robots-Tag "noindex, nofollow"
+        Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+    }
+    basicauth {
+        import /etc/caddy/vibe-admin.auth
+    }
+    root * /var/lib/vibe-admin
+    rewrite * /report.html
+    file_server
+}
