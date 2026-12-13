@@ -1,11 +1,13 @@
 import { type PerspectiveCamera, Vector3 } from 'three'
 
-import { MAX_HP } from '../combat/createDuel'
+import { ENEMY_MAX_HP } from '../combat/createDuel'
 import { type createAshfallBounds } from '../maps/ashfall/createAshfallBounds'
 import { type createCombatFeedback } from '../combat/createCombatFeedback'
 import './combatHud.css'
 
 type HudTarget = {
+  height: number
+  name: string
   id: number
   hp: number
   model: { position: Vector3 }
@@ -69,7 +71,7 @@ export const createCombatHud = (
         dash.classList.toggle('charging', tenths > 0)
       }
       camera.updateMatrixWorld()
-      for (const { id, hp, model: { position } } of enemies) {
+      for (const { id, hp, name, height, model: { position } } of enemies) {
         const target = targets[id]
         const strength = incoming[id] ?? 0
 
@@ -83,7 +85,7 @@ export const createCombatHud = (
             warning.style.transform = 'rotate(' + angle + 'rad)'
           }
           point.copy(position)
-          point.y += 3.5
+          point.y += height + .45
           point.project(camera)
           target.visible = Math.abs(point.z) < 1 && Math.abs(point.x) < 1 && bounds.clearPath(player, position)
           const hidden = hp === 0 || target.visible === false
@@ -96,8 +98,8 @@ export const createCombatHud = (
             bar.style.top = (50 - point.y * 50) + '%'
             if (target.hp !== hp) {
               target.hp = hp
-              bar.textContent = 'ARGUS 0' + (id + 1) + '   ' + hp
-              bar.style.setProperty('--hp', (100 * hp / MAX_HP) + '%')
+              bar.textContent = name.toUpperCase() + ' 0' + (id + 1) + '   ' + hp
+              bar.style.setProperty('--hp', (100 * hp / ENEMY_MAX_HP) + '%')
             }
           }
         }

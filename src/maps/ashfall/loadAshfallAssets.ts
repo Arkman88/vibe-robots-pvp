@@ -1,12 +1,10 @@
 import { Mesh, SkinnedMesh } from 'three'
 import { type GLTF, type GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
-import { AVAILABLE_ROBOTS, ROBOT_ASSETS, type Robot } from '../../robots/robotCatalog'
+import { ROBOT_ASSETS } from '../../robots/robotCatalog'
 
 export const loadAshfallAssets = async (loader: GLTFLoader) => {
-  const robots = new Map<Robot, { model: GLTF, wreck: GLTF['scene'] }>()
   const assets = new Set<GLTF>()
-  const required = new Set<Robot>(AVAILABLE_ROBOTS)
   let disposed = false
   const disposeAssets = () => {
     disposed = true
@@ -38,35 +36,42 @@ export const loadAshfallAssets = async (loader: GLTFLoader) => {
     }
     return asset
   }
-  const loadRobot = async (name: Robot) => {
-    const paths = ROBOT_ASSETS[name]
-    const [model, wreck] = await Promise.all([load(paths.model), load(paths.wreck)])
 
-    for (const { scene } of [model, wreck]) {
-      scene.traverse(part => {
-        part.castShadow = true
-      })
-    }
-    robots.set(name, { model, wreck: wreck.scene })
-  }
-  const getRobot = (name: Robot) => {
-    const robot = robots.get(name)
+  const loadEnemy = async (robot: 'Assault' | 'Scout') => {
+    const paths = ROBOT_ASSETS[robot]
+    const [model, lod, wreck] = await Promise.all([load(paths.model), load(paths.lod), load(paths.wreck)])
 
-    if (robot) {
-      return robot
-    }
-    throw new Error(`Missing robot assets for ${name}`)
+    wreck.scene.animations = wreck.animations
+    return { robot, model: model.scene, animations: model.animations, lod: lod.scene, wreck: wreck.scene }
   }
 
-  // The enemy squad uses Argus regardless of the playable roster.
-  required.add('Argus')
   try {
-    const [{ scene: district }] = await Promise.all([
+    const [{ scene: district }, model, wreck, assault, scout, rack, dome, satellite, capacitor] = await Promise.all([
       load('/assets/ashfall/district.glb'),
-      ...Array.from(required, loadRobot)
+      load(ROBOT_ASSETS.Argus.model),
+      load(ROBOT_ASSETS.Argus.wreck),
+      loadEnemy('Assault'),
+      loadEnemy('Scout'),
+      load('/assets/argus-modules/Rack.glb'),
+      load('/assets/argus-modules/Dome.glb'),
+      load('/assets/argus-modules/Satellite.glb'),
+      load('/assets/argus-modules/Capacitor.glb')
     ])
 
-    return { district, getRobot, disposeAssets }
+    for (const { scene } of assets) {
+      if (scene !== district) {
+        scene.traverse(part => {
+          part.castShadow = true
+        })
+      }
+    }
+    const roster = [assault, scout, {
+      robot: 'Argus', model: model.scene, animations: model.animations, wreck: wreck.scene
+    }] as const
+
+    const equipment = { frame: rack.scene, Dome: dome.scene, Satellite: satellite.scene, Capacitor: capacitor.scene }
+
+    return { district, equipment, argus: { model, wreck: wreck.scene }, roster, disposeAssets }
   } catch (error) {
     disposeAssets()
     throw error

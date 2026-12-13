@@ -1,8 +1,9 @@
 import { Euler, MathUtils, type Object3D, Quaternion, Vector3 } from 'three'
 
+import { ARGUS_MUZZLE } from './weapons/primaryWeapons'
+
 // Local offset of the held model's forward axis from the Arms pivot, in metres.
-const AXIS_X = -.354
-const AXIS_Y = -.2
+const [AXIS_X, AXIS_Y] = ARGUS_MUZZLE
 const YAW_LIMIT = MathUtils.degToRad(55)
 const PITCH_LIMIT = MathUtils.degToRad(75)
 

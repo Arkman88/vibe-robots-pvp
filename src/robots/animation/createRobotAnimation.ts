@@ -1,8 +1,8 @@
 import { type AnimationClip, AnimationMixer, LoopOnce, type Object3D } from 'three'
 
 import { createHitReaction } from './createHitReaction'
-import { createArgusRecoil } from '../argus/createArgusRecoil'
-import { METERS_PER_CYCLE, type Robot } from '../robotCatalog'
+import { createRobotRecoil } from './createRobotRecoil'
+import { ROBOT_ASSETS, type Robot } from '../robotCatalog'
 
 type AnimationOptions = {
   model: Object3D
@@ -26,16 +26,15 @@ export const createRobotAnimation = ({ model, animations, robot, fadeSeconds, on
   }
   const idle = requireClip('Idle')
   const walk = requireClip('Walk')
-  const recoil = robot === 'Argus'
-    ? mixer.clipAction(createArgusRecoil(requireClip('Attack').getClip(), idle.getClip())).setLoop(LoopOnce, 1)
-    : undefined
-  const metersPerCycle = METERS_PER_CYCLE[robot]
+  const recoil = mixer.clipAction(createRobotRecoil(requireClip('Attack').getClip(), idle.getClip(),
+    robot === 'Argus' ? undefined : ROBOT_ASSETS[robot].recoilTracks)).setLoop(LoopOnce, 1)
+  const { metersPerCycle } = ROBOT_ASSETS[robot]
   const walkSpeed = metersPerCycle / walk.getClip().duration
   let current = idle
 
   idle.play()
   return {
-    mixer, clips, idle, walk, recoil, metersPerCycle, walkSpeed,
+    mixer, idle, walk, recoil, metersPerCycle, walkSpeed,
     transition(next: typeof idle) {
       if (current !== next) {
         current.fadeOut(fadeSeconds)

@@ -1,4 +1,4 @@
-export type TouchAction = 'stick' | 'look' | 'fire' | 'rocket' | 'reload' | 'jump' | 'dash'
+export type TouchAction = 'stick' | 'look' | 'fire' | 'rocket' | 'reload' | 'jump' | 'dash' | 'module'
 
 type Contact = {
   action: TouchAction

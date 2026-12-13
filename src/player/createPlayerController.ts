@@ -1,62 +1,49 @@
 import {
   type AnimationClip, type Object3D, type PerspectiveCamera, type Scene,
-  LoopOnce, Mesh, MeshBasicMaterial, RingGeometry, Vector3
+  Vector3
 } from 'three'
 
 import { type TouchAction, type TouchInput } from './createTouchInput'
 import { type createArgusEffects } from '../robots/argus/weapons/createArgusEffects'
 import { createRobotAnimation } from '../robots/animation/createRobotAnimation'
-import { type Robot } from '../robots/robotCatalog'
 import { createArgusManeuver } from '../robots/argus/createArgusManeuver'
 import { createArgusMotionEffects } from '../robots/argus/createArgusMotionEffects'
 import { createArgusMovement } from '../robots/argus/createArgusMovement'
 import { createArgusAim } from '../robots/argus/createArgusAim'
 
 const TURN_RADIANS_PER_SECOND = 2.5 * Math.PI
-const DURATIONS = { Quick: 0.55, Heavy: 1.1, Pulse: 1.35, Dash: 0.35 }
-type Move = keyof typeof DURATIONS
-const KEYS: Record<string, Move> = {
-  KeyQ: 'Pulse', ShiftLeft: 'Dash', ShiftRight: 'Dash', Space: 'Dash'
-}
 
 type ControllerOptions = {
+  onModule?: () => void
+  dashSeconds?: number
   touch?: TouchInput
   effects?: ReturnType<typeof createArgusEffects>
   scene: Scene
-  robot: Robot
-  drone: Object3D
+  model: Object3D
   animations: AnimationClip[]
   camera: PerspectiveCamera
   canvas: HTMLCanvasElement
-  steps: HTMLAudioElement
   onStep: (rate: number) => void
-  onWalk: (walking: boolean) => void
-  onContact: (attack: Exclude<Move, 'Dash'>) => void
-  onActionSound: (action: Move | 'Jump' | 'Landing' | null) => void
+  onWalk?: (walking: boolean) => void
+  onActionSound: (action: 'Dash' | 'Jump' | 'Landing' | null) => void
 }
 
 export const createPlayerController = ({
-  touch, effects, scene, robot, drone, animations, camera, canvas, steps, onStep, onWalk, onContact, onActionSound
+  onModule, dashSeconds, touch, effects, scene, model, animations, camera, canvas, onStep, onWalk, onActionSound
 }: ControllerOptions) => {
-  const isArgus = robot === 'Argus'
-  const maneuver = isArgus ? createArgusManeuver(drone) : undefined
-  const motion = isArgus ? createArgusMotionEffects(scene, drone) : undefined
-  const movement = isArgus ? createArgusMovement() : undefined
-  const argusAim = isArgus ? createArgusAim(drone) : undefined
-  const animation = createRobotAnimation({ model: drone, animations, robot, fadeSeconds: .09, onWalk })
-  const { mixer, clips, idle, walk, recoil, metersPerCycle, walkSpeed, transition, reactToHit } = animation
+  const maneuver = createArgusManeuver(model, dashSeconds)
+  const motion = createArgusMotionEffects(scene, model)
+  const movement = createArgusMovement()
+  const argusAim = createArgusAim(model)
+  const animation = createRobotAnimation({ model, animations, robot: 'Argus', fadeSeconds: .09, onWalk })
+  const { mixer, idle, walk, recoil, metersPerCycle, transition, reactToHit } = animation
   const keys = new Set<string>()
   const direction = new Vector3()
-  const targetRotation = drone.quaternion.clone()
-  const legRotation = drone.quaternion.clone()
+  const targetRotation = model.quaternion.clone()
+  const legRotation = model.quaternion.clone()
   const displacement = new Vector3()
-  const ring = new Mesh(new RingGeometry(.9, 1, 64), new MeshBasicMaterial({
-    color: 0xbaff50, transparent: true, depthWrite: false
-  }))
   let sliding = false
   let stridePhase = 0
-  let move: Move | undefined
-  let time = 0
   let paused = false
 
   const readMovement = () => {
@@ -68,43 +55,26 @@ export const createPlayerController = ({
       -x * Math.sin(yaw) - forward * Math.cos(yaw)).clampLength(0, 1)
   }
 
-  const start = (command: Move) => {
-    const action = clips.get(command)
-
-    if (action && paused === false && move === undefined) {
-      readMovement()
-      if (command === 'Dash' && direction.lengthSq() === 0) {
-        drone.getWorldDirection(direction)
-      }
-      move = command
-      time = 0
-      action.setLoop(LoopOnce, 1).setDuration(DURATIONS[command])
-      action.clampWhenFinished = true
-      transition(action)
-      if (command === 'Quick' || command === 'Heavy' || command === 'Pulse') {
-        onActionSound(command)
-      }
-    }
-  }
-
   const action = (name: TouchAction, pressed: boolean) => {
     if (paused === false) {
       if (name === 'fire') {
         if (pressed) {
           if (effects?.burst()) {
-            recoil?.reset().play()
+            recoil.reset().play()
           }
         } else if (effects?.firing) {
           effects.endBurst()
         }
       } else if (pressed) {
-        if (name === 'rocket') {
+        if (name === 'module') {
+          onModule?.()
+        } else if (name === 'rocket') {
           effects?.launch()
         } else if (name === 'reload') {
           effects?.reload()
         } else if (name === 'jump') {
-          maneuver?.jump()
-        } else if (name === 'dash' && maneuver && movement) {
+          maneuver.jump()
+        } else if (name === 'dash') {
           readMovement()
           if (maneuver.slide(direction.normalize(), camera.rotation.y)) {
             movement.reset()
@@ -115,31 +85,28 @@ export const createPlayerController = ({
     }
   }
   const down = ({ code, repeat, target }: KeyboardEvent) => {
-    const command = KEYS[code]
-
     if (repeat === false && paused === false && (code !== 'Space' || !(target instanceof HTMLButtonElement))) {
       keys.add(code)
-      if (code === 'KeyR') {
+      if (code === 'KeyE') {
+        action('module', true)
+      } else if (code === 'KeyR') {
         action('reload', true)
       } else if (code === 'Space') {
         action('jump', true)
       } else if (code === 'ShiftLeft' || code === 'ShiftRight') {
         action('dash', true)
       }
-      if (command && robot === 'Repair Drone') {
-        start(command)
-      }
     }
   }
   const up = ({ code }: KeyboardEvent) => keys.delete(code)
   const clear = () => {
     keys.clear()
-    movement?.reset()
+    movement.reset()
     effects?.silence()
   }
   const interrupt = () => {
     clear()
-    if (maneuver?.sliding) {
+    if (maneuver.sliding) {
       maneuver.cancelSlide()
       onActionSound(null)
     }
@@ -153,11 +120,7 @@ export const createPlayerController = ({
     canvas.focus()
     if (paused === false && (button === 0 || button === 2)) {
       if (document.pointerLockElement === canvas) {
-        if (effects) {
-          action(button === 0 ? 'fire' : 'rocket', true)
-        } else {
-          start(button === 0 ? 'Quick' : 'Heavy')
-        }
+        action(button === 0 ? 'fire' : 'rocket', true)
       } else if (button === 0) {
         void canvas.requestPointerLock?.()
       }
@@ -165,9 +128,6 @@ export const createPlayerController = ({
   }
   const menu = (event: Event) => event.preventDefault()
 
-  ring.rotation.x = -Math.PI / 2
-  ring.visible = false
-  drone.add(ring)
   window.addEventListener('keydown', down)
   window.addEventListener('keyup', up)
   window.addEventListener('blur', interrupt)
@@ -180,76 +140,64 @@ export const createPlayerController = ({
     action,
     reactToHit,
     get dashTime() {
-      return maneuver?.dashTime ?? 0
+      return maneuver.dashTime
     },
     get cameraOffset() {
-      return motion?.cameraOffset ?? 0
+      return motion.cameraOffset
     },
     turnTowardsAim(point: Vector3, delta: number) {
-      const { position, up, quaternion } = drone
+      const { position, up, quaternion } = model
       const locked = touch !== undefined || document.pointerLockElement === canvas
       const maxAngle = TURN_RADIANS_PER_SECOND * delta
       const moving = displacement.x !== 0 || displacement.z !== 0
-      const walking = moving && sliding === false && maneuver?.active === false
+      const walking = moving && sliding === false && maneuver.active === false
+      const cadence = delta > 0 ? displacement.length() / (metersPerCycle * delta) : 0
+      const previousPhase = stridePhase
+      const advance = cadence * delta
       let stepped = false
+      let turnSpeed = 0
 
-      if (movement && argusAim) {
-        const cadence = delta > 0 ? displacement.length() / (metersPerCycle * delta) : 0
-        const previousPhase = stridePhase
-        const advance = cadence * delta
-
-        argusAim.restore()
-        maneuver?.restore()
-        if (sliding === false) {
-          movement.resolve(displacement)
+      argusAim.restore()
+      maneuver.restore()
+      if (sliding === false) {
+        movement.resolve(displacement)
+      }
+      if (walking) {
+        transition(walk)
+        walk.time = previousPhase * walk.getClip().duration
+        walk.setEffectiveTimeScale(cadence * walk.getClip().duration)
+        stridePhase = (previousPhase + advance) % 1
+        // Keep partial steps across taps. Each foot lands once per cycle.
+        if (Math.floor((previousPhase + advance) * 2) > Math.floor(previousPhase * 2)) {
+          stepped = true
+          onStep(Math.min(4, Math.max(1, cadence)))
         }
-        if (walking) {
-          transition(walk)
-          walk.time = previousPhase * walk.getClip().duration
-          walk.setEffectiveTimeScale(cadence * walk.getClip().duration)
-          stridePhase = (previousPhase + advance) % 1
-          // Keep partial steps across taps. Each foot lands once per cycle.
-          if (Math.floor((previousPhase + advance) * 2) > Math.floor(previousPhase * 2)) {
-            stepped = true
-            onStep(Math.min(4, Math.max(1, cadence)))
-          }
-        } else {
-          transition(idle)
-        }
-        mixer.update(delta)
-        if (maneuver?.active) {
-          maneuver.pose()
-        }
+      } else {
+        transition(idle)
+      }
+      mixer.update(delta)
+      if (maneuver.active) {
+        maneuver.pose()
       }
       if (locked) {
         targetRotation.setFromAxisAngle(up, Math.atan2(point.x - position.x, point.z - position.z))
       } else if (direction.lengthSq() > 0) {
         targetRotation.setFromAxisAngle(up, Math.atan2(direction.x, direction.z))
       }
-      if (argusAim) {
-        let turnSpeed = 0
-
-        if (moving) {
-          legRotation.setFromAxisAngle(up, Math.atan2(displacement.x, displacement.z))
-          quaternion.rotateTowards(legRotation, sliding ? delta * Math.PI * 10 : maxAngle)
-        }
-        turnSpeed = argusAim.turnChest(locked ? targetRotation : quaternion, maxAngle)
-
-        if (locked) {
-          argusAim.track(point)
-        }
-        if (motion && maneuver) {
-          motion.update(delta, displacement, maneuver, sliding, walking, stridePhase, stepped)
-        }
-        return turnSpeed
+      if (moving) {
+        legRotation.setFromAxisAngle(up, Math.atan2(displacement.x, displacement.z))
+        quaternion.rotateTowards(legRotation, sliding ? delta * Math.PI * 10 : maxAngle)
       }
-      quaternion.rotateTowards(targetRotation, maxAngle)
-      return 0
-    },
-    update(delta: number, stopped: boolean) {
-      let distance = 0
+      turnSpeed = argusAim.turnChest(locked ? targetRotation : quaternion, maxAngle)
 
-      if (stopped && drone.visible === false && motion) {
+      if (locked) {
+        argusAim.track(point)
+      }
+      motion.update(delta, displacement, maneuver, sliding, walking, stridePhase, stepped)
+      return turnSpeed
+    },
+    update(delta: number, stopped: boolean, walkFactor = 1) {
+      if (stopped && model.visible === false) {
         motion.clear()
       }
       if (stopped && paused === false) {
@@ -259,70 +207,21 @@ export const createPlayerController = ({
       displacement.set(0, 0, 0)
       if (paused === false) {
         effects?.update(delta)
-        if (effects?.firing && recoil && recoil.isRunning() === false) {
+        if (effects?.firing && recoil.isRunning() === false) {
           recoil.reset().play()
         }
-        if (move && time >= DURATIONS[move]) {
-          move = undefined
-          ring.visible = false
+        readMovement()
+        sliding = maneuver.sliding
+        if (sliding === false) {
+          movement.advance(direction, delta, displacement, walkFactor)
         }
-        if (move === undefined) {
-          readMovement()
+        maneuver.advance(delta, displacement)
+        if (maneuver.tookOff) {
+          onActionSound('Jump')
+        } else if (maneuver.landed) {
+          onActionSound('Landing')
         }
-        if (movement && maneuver) {
-          sliding = maneuver.sliding
-          if (sliding === false) {
-            movement.advance(direction, delta, displacement)
-          }
-          maneuver.advance(delta, displacement)
-          if (maneuver.tookOff) {
-            onActionSound('Jump')
-          } else if (maneuver.landed) {
-            onActionSound('Landing')
-          }
-        } else if (move) {
-          const duration = DURATIONS[move]
-          const before = time / duration
-
-          time = Math.min(time + delta, duration)
-          const progress = time / duration
-
-          if ((move === 'Quick' || move === 'Heavy' || move === 'Pulse') && before < .5 && progress >= .5) {
-            onContact(move)
-          }
-          if (move === 'Dash') {
-            distance = 1.8 * (Math.cos(Math.PI * before) - Math.cos(Math.PI * progress))
-          } else if (move === 'Heavy') {
-            const spin = (progress * 48 - 12) / 25
-
-            ring.visible = spin > 0 && spin < 1
-            ring.position.set(0, 1.48, 0)
-            ring.scale.setScalar(3.6)
-            ring.material.opacity = .55 * Math.sin(Math.PI * spin)
-          } else if (move === 'Quick' || move === 'Pulse') {
-            const wave = (progress - 21 / 48) * 3
-
-            ring.visible = wave >= 0 && wave < 1
-            ring.position.set(move === 'Quick' ? 1.1 : 0, .025, move === 'Pulse' ? 0 : 2.43)
-            ring.scale.setScalar(.15 + Math.max(0, wave) * (move === 'Pulse' ? 5 : 1))
-            ring.material.opacity = 1 - wave
-          }
-        } else {
-          if (direction.lengthSq() > 0) {
-            transition(walk)
-            distance = delta * walkSpeed
-            if (steps.paused === false) {
-              walk.time = steps.currentTime % walk.getClip().duration
-            }
-          } else {
-            transition(idle)
-          }
-        }
-        if (robot === 'Repair Drone') {
-          displacement.copy(direction).multiplyScalar(distance)
-          mixer.update(delta)
-        }
-        drone.position.add(displacement)
+        model.position.add(displacement)
       }
       return displacement
     },
@@ -334,13 +233,10 @@ export const createPlayerController = ({
       canvas.removeEventListener('mousedown', pointer)
       window.removeEventListener('mouseup', releaseButton)
       effects?.dispose()
-      motion?.dispose()
+      motion.dispose()
       canvas.removeEventListener('contextmenu', menu)
-      ring.removeFromParent()
-      ring.geometry.dispose()
-      ring.material.dispose()
-      argusAim?.restore()
-      maneuver?.restore()
+      argusAim.restore()
+      maneuver.restore()
       animation.dispose()
     }
   }

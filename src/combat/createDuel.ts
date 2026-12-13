@@ -1,21 +1,31 @@
+import { type Mission } from '../career/campaign'
+import { MODULES } from '../career/modules'
+import { createCombatModules } from './createCombatModules'
+import { PRIMARY_WEAPONS } from '../robots/argus/weapons/primaryWeapons'
+
 export const MAX_HP = 1000
-export const DRONE_ATTACKS = {
-  Quick: { range: 3.8, damage: 16 },
-  Heavy: { range: 4.6, damage: 26 },
-  Pulse: { range: 6, damage: 30 }
-}
-const DAMAGE = { Bullet: 4, Rocket: 22 }
+export const ENEMY_MAX_HP = 500
+const DAMAGE = { Bullet: PRIMARY_WEAPONS.Bullet.damage, Pulse: PRIMARY_WEAPONS.Pulse.damage, Rocket: 22, Laser: 32, Satellite: MODULES.Satellite.damage }
 
-export type Health = { player: number, enemies: readonly number[] }
-export type ArgusAttack = keyof typeof DAMAGE
+export type Health = { waiting?: boolean, player: number, enemies: readonly number[] }
+export type Attack = keyof typeof DAMAGE
 
-export const createDuel = (publish: (health: Health, id: number) => void, count = 1) => {
-  const enemies = Array.from({ length: count }, () => MAX_HP)
-  let player = MAX_HP
+export const createDuel = (publish: (health: Health, id: number) => void, count = 1, modules = createCombatModules()) => {
+  const enemies = Array.from({ length: count }, () => ENEMY_MAX_HP)
+  let maximum = MAX_HP
+  let player = maximum
   let alive = count
   let started = false
+  let reserve = false
+  let boss = false
 
   return {
+    get bossFight() {
+      return boss
+    },
+    get shielded() {
+      return boss && alive > 1
+    },
     get enemyCount() {
       return enemies.length
     },
@@ -23,7 +33,7 @@ export const createDuel = (publish: (health: Health, id: number) => void, count 
       return player === 0
     },
     get victory() {
-      return alive === 0
+      return alive === 0 && !reserve
     },
     get playerHp() {
       return player
@@ -32,40 +42,70 @@ export const createDuel = (publish: (health: Health, id: number) => void, count 
       return enemies[id] ?? 0
     },
     get over() {
-      return player === 0 || alive === 0
+      return player === 0 || (alive === 0 && !reserve)
     },
     get active() {
       return started && player > 0 && alive > 0
     },
+    get waiting() {
+      return reserve && alive === 0
+    },
+    nextWave() {
+      if (reserve && alive === 0 && player > 0) {
+        reserve = false
+        enemies[0] = ENEMY_MAX_HP
+        alive = 1
+        publish({ player, enemies: enemies.slice() }, 0)
+      }
+    },
     start() {
       started = true
     },
-    hitEnemy(attack: ArgusAttack | keyof typeof DRONE_ATTACKS, id: number) {
+    heal(amount: number) {
+      if (started && player > 0 && player < maximum && alive > 0 && amount > 0) {
+        player = Math.min(maximum, player + amount)
+        publish({ player, enemies: enemies.slice() }, 0)
+        return true
+      }
+      return false
+    },
+    hitEnemy(attack: Attack, id: number) {
       const hp = enemies[id]
 
-      if (hp !== undefined && hp > 0 && player > 0) {
-        const damage = attack === 'Bullet' || attack === 'Rocket' ? DAMAGE[attack] : DRONE_ATTACKS[attack].damage
+      const shielded = boss && id === 0 && alive > 1
+
+      if (hp !== undefined && hp > 0 && player > 0 && !shielded) {
+        const damage = DAMAGE[attack]
 
         started = true
         enemies[id] = Math.max(0, hp - damage)
         if (hp <= damage) {
           alive--
         }
-        publish({ player, enemies: enemies.slice() }, id)
+        const health: Health = { player, enemies: enemies.slice() }
+
+        if (reserve && alive === 0) {
+          health.waiting = true
+        }
+        publish(health, id)
       }
     },
-    hitPlayer(attack: ArgusAttack, id: number) {
+    hitPlayer(attack: Attack, id: number) {
       if (started && player > 0 && (enemies[id] ?? 0) > 0) {
-        player = Math.max(0, player - DAMAGE[attack])
+        player = Math.max(0, player - modules.absorb(DAMAGE[attack]))
         publish({ player, enemies: enemies.slice() }, id)
       }
     },
-    reset(saved?: Health, size = saved?.enemies.length ?? enemies.length) {
+    reset(saved?: Health, size = saved?.enemies.length ?? enemies.length, maxHp = MAX_HP, mission?: Mission) {
+      boss = mission === '03'
+      reserve = mission === '02'
+      modules.reset()
+      maximum = maxHp
       enemies.length = size
-      player = saved?.player ?? MAX_HP
+      player = saved?.player ?? maximum
       alive = 0
       for (let id = 0; id < size; id++) {
-        const hp = saved?.enemies[id] ?? MAX_HP
+        const hp = Math.min(saved?.enemies[id] ?? ENEMY_MAX_HP, ENEMY_MAX_HP)
 
         enemies[id] = hp
         if (hp > 0) {

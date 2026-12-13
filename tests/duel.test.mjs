@@ -7,9 +7,6 @@ import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scen
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
-import { createArgusAmmo } from '../src/robots/argus/weapons/createArgusAmmo.ts'
-import { createDuel } from '../src/combat/createDuel.ts'
-
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     const localModule = /^\.{1,2}\/([.\w]+\/)*\w+$/.test(specifier) && context.parentURL?.endsWith('.ts')
@@ -17,17 +14,22 @@ const hooks = registerHooks({
     return next(localModule ? specifier + '.ts' : specifier, context)
   }
 })
+const { createArgusAmmo } = await import('../src/robots/argus/weapons/createArgusAmmo.ts')
+const { createCombatModules } = await import('../src/combat/createCombatModules.ts')
+const { createDuel } = await import('../src/combat/createDuel.ts')
 const { createRobotAnimation } = await import('../src/robots/animation/createRobotAnimation.ts')
+const { createModuleRack } = await import('../src/robots/argus/createModuleRack.ts')
+const { createModuleEffects } = await import('../src/effects/createModuleEffects.ts')
 const { loadAshfallAssets } = await import('../src/maps/ashfall/loadAshfallAssets.ts')
 const { createAshfallBounds } = await import('../src/maps/ashfall/createAshfallBounds.ts')
 const { createGameStorage } = await import('../src/storage/createGameStorage.ts')
 const { createCombatFeedback } = await import('../src/combat/createCombatFeedback.ts')
+const { createArgusManeuver } = await import('../src/robots/argus/createArgusManeuver.ts')
 const { createPlayerController } = await import('../src/player/createPlayerController.ts')
 const { createDamageVisuals } = await import('../src/effects/createDamageVisuals.ts')
-const { readSelectedRobot, ROBOT_KEY } = await import('../src/storage/readSelectedRobot.ts')
 const { createEnemyRoute } = await import('../src/ai/createEnemyRoute.ts')
 const { createEnemySquad } = await import('../src/ai/createEnemySquad.ts')
-const { createEnemyArgus } = await import('../src/ai/createEnemyArgus.ts')
+const { createEnemy } = await import('../src/ai/createEnemy.ts')
 const { createArgusEffects } = await import('../src/robots/argus/weapons/createArgusEffects.ts')
 const load = name => {
   const file = readFileSync(new URL('../public/assets/' + name + '.glb', import.meta.url))
@@ -35,6 +37,7 @@ const load = name => {
   return new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '')
 }
 const argus = await load('nvidra-argus/argus')
+const argusRoster = wreck => Array(3).fill({ robot: 'Argus', model: argus.scene, animations: argus.animations, wreck })
 const district = await load('ashfall/district')
 const mockSounds = t => {
   const sounds = []
@@ -60,7 +63,7 @@ const setup = (t, map = district.scene, effectsVolume, difficulty) => {
   const bounds = createAshfallBounds()
   const hits = []
   const duel = createDuel(health => hits.push(health))
-  const enemy = createEnemyArgus({ difficulty, id: 0, scene, model: argus.scene, animations: argus.animations, bounds, duel,
+  const enemy = createEnemy({ robot: 'Argus', wreck: new Object3D(), difficulty, id: 0, scene, model: argus.scene, animations: argus.animations, bounds, duel,
     district: map, effectsVolume, audible: () => true, play: track => {
       track.paused = false
       sounds.push(track.src.split('/').at(-1))
@@ -90,34 +93,24 @@ test('enemy waits, fires a burst and stops after defeat', t => {
   assert.equal(hits.at(-1).player, 0)
   assert.equal(duel.over, true)
   duel.hitEnemy('Rocket', 0)
-  assert.equal(hits.at(-1).enemies[0], 1000)
+  assert.equal(hits.at(-1).enemies[0], 500)
   duel.reset()
-  assert.deepEqual(hits.at(-1), { player: 1000, enemies: [1000] })
+  assert.deepEqual(hits.at(-1), { player: 1000, enemies: [500] })
   assert.equal(duel.active, false)
   enemy.dispose()
   assert.equal(scene.children.length, 0)
 })
 
-test('drone checks reach and facing, victory blocks further damage', t => {
-  const { duel, enemy, hits, player } = setup(t)
+test('victory blocks further damage', () => {
+  const hits = []
+  const duel = createDuel(health => hits.push(health))
 
-  enemy.strike(player, 'Pulse')
-  player.position.set(-1.35, 0, 9)
-  player.rotation.y = Math.PI
-  enemy.strike(player, 'Quick')
-  assert.equal(hits.length, 0)
-  player.rotation.y = 0
-  enemy.strike(player, 'Quick')
-  enemy.strike(player, 'Heavy')
-  enemy.strike(player, 'Pulse')
-  enemy.strike(player, 'Pulse')
-  assert.equal(duel.enemyHp(0), 898)
-  for (let i = 0; i < 41; i++) {
+  for (let i = 0; i < 46; i++) {
     duel.hitEnemy('Rocket', 0)
   }
   duel.hitPlayer('Bullet', 0)
+  assert.ok(duel.victory)
   assert.deepEqual(hits.at(-1), { player: 1000, enemies: [0] })
-  enemy.dispose()
 })
 
 test('Argus shots respect cover and rockets deal damage only on arrival', t => {
@@ -133,7 +126,7 @@ test('Argus shots respect cover and rockets deal damage only on arrival', t => {
     ammo, aim: camera, damage: duel.hitEnemy, sensor, duel, scene, district: district.scene, targets: [enemy],
     audible: () => true,
     play: ({ src, volume, playbackRate }) => {
-      if (src.endsWith('/armor-hit.wav')) {
+      if (src.endsWith('/armor-hit.ogg')) {
         assert.equal(playbackRate, 2)
         impacts.push(volume)
       }
@@ -153,13 +146,13 @@ test('Argus shots respect cover and rockets deal damage only on arrival', t => {
   effects.launch()
   assert.equal(impacts.length, 1)
   assert.ok(impacts[0] > 0 && impacts[0] < .5)
-  assert.equal(hits.at(-1).enemies[0], 996)
+  assert.equal(hits.at(-1).enemies[0], 496)
   for (let i = 0; i < 60; i++) {
     effects.update(1 / 60)
   }
   assert.equal(impacts.length, 2)
   assert.ok(impacts[1] > 0 && impacts[1] < .5)
-  assert.equal(hits.at(-1).enemies[0], 974)
+  assert.equal(hits.at(-1).enemies[0], 474)
   assert.deepEqual(shots, [false, false, true])
   ammo.reload()
   ammo.reset()
@@ -187,12 +180,12 @@ test('smoke starts strictly below half health for either robot and clears on res
   const player = new Object3D()
   const enemy = new Object3D()
 
-  damage.update(.1, player, 500, 2, [{ model: enemy, hp: 500 }])
+  damage.update(.1, player, 500, 2, [{ model: enemy, height: 3, hp: 250 }])
   assert.equal(particles.count, 0)
-  damage.update(.1, player, 499, 2, [{ model: enemy, hp: 500 }])
+  damage.update(.1, player, 499, 2, [{ model: enemy, height: 3, hp: 250 }])
   assert.equal(particles.count, 1)
   damage.reset()
-  damage.update(.1, player, 500, 2, [{ model: enemy, hp: 499 }])
+  damage.update(.1, player, 500, 2, [{ model: enemy, height: 3, hp: 249 }])
   assert.equal(particles.count, 1)
   damage.dispose()
   assert.equal(scene.children.length, 0)
@@ -223,33 +216,6 @@ test('victory leaves the player active and swaps the enemy for a removable wreck
   enemy.dispose()
 })
 
-test('robot preference handles saved, missing and unavailable storage', t => {
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
-  const values = new Map()
-
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: { getItem: key => values.get(key) ?? null }
-  })
-  t.after(() => {
-    if (original) {
-      Object.defineProperty(globalThis, 'localStorage', original)
-    } else {
-      delete globalThis.localStorage
-    }
-  })
-  assert.equal(readSelectedRobot(), 'Argus')
-  values.set(ROBOT_KEY, 'Repair Drone')
-  assert.equal(readSelectedRobot(), 'Argus')
-  assert.equal(values.get(ROBOT_KEY), 'Repair Drone')
-  values.set(ROBOT_KEY, 'Argus')
-  assert.equal(readSelectedRobot(), 'Argus')
-  values.set(ROBOT_KEY, 'unknown')
-  assert.equal(readSelectedRobot(), 'Argus')
-  delete globalThis.localStorage
-  assert.equal(readSelectedRobot(), 'Argus')
-})
-
 test('Argus can start, change and stop movement during a sustained burst', async t => {
   const { scene, animations } = await load('nvidra-argus/argus')
   const canvas = new EventTarget()
@@ -278,8 +244,8 @@ test('Argus can start, change and stop movement during a sustained burst', async
   globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: canvas })
   canvas.focus = () => {}
   const controller = createPlayerController({
-    scene: new Scene(), robot: 'Argus', drone: scene, animations, effects, camera, canvas,
-    steps: { paused: true }, onStep: rate => footfalls.push(rate), onWalk: moving => walking.push(moving)
+    scene: new Scene(), model: scene, animations, effects, camera, canvas,
+    onStep: rate => footfalls.push(rate), onWalk: moving => walking.push(moving)
   })
 
   t.after(() => {
@@ -378,7 +344,7 @@ test('Shift slides sideways in a crouch without footsteps and respects cooldown'
   globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: canvas })
   globalThis.HTMLButtonElement = class {}
   const controller = createPlayerController({
-    scene: world, onActionSound: action => sounds.push(action), robot: 'Argus', drone: scene, animations, camera, canvas,
+    scene: world, onActionSound: action => sounds.push(action), model: scene, animations, camera, canvas,
     onWalk: moving => assert.equal(moving, false),
     onStep: () => assert.fail('footstep during slide')
   })
@@ -448,7 +414,7 @@ for (const fps of [30, 60, 144]) {
     globalThis.HTMLButtonElement = class {}
     scene.position.y = ground
     const controller = createPlayerController({
-      scene: world, onActionSound: action => sounds.push(action), robot: 'Argus', drone: scene, animations, camera, canvas,
+      scene: world, onActionSound: action => sounds.push(action), model: scene, animations, camera, canvas,
       onWalk: moving => assert.equal(moving, false),
       onStep: () => assert.fail('footstep during jump')
     })
@@ -501,11 +467,11 @@ test('enemy rockets deal 22 on arrival and play launch and impact separately', t
   assert.equal(tracks[0].paused, true)
   run(.9)
   assert.equal(duel.playerHp, 980)
-  assert.equal(sounds.filter(sound => sound === 'armor-hit.wav').length, 5)
-  assert.equal(sounds.at(-1), 'missile-launch.wav')
+  assert.equal(sounds.filter(sound => sound === 'armor-hit.ogg').length, 5)
+  assert.equal(sounds.at(-1), 'missile-launch.ogg')
   run(.4)
   assert.equal(duel.playerHp, 958)
-  assert.deepEqual(sounds.slice(-2), ['missile-impact.wav', 'armor-hit.wav'])
+  assert.deepEqual(sounds.slice(-2), ['missile-impact.ogg', 'armor-hit.ogg'])
   assert.equal(tracks[4].volume, .5)
   assert.equal(tracks[4].playbackRate, 2)
   assert.ok(tracks[2].volume > tracks[1].volume)
@@ -521,7 +487,7 @@ test('a sidestep dodges the remaining burst and a rocket in flight', t => {
   run(1.5)
   player.position.x = 3
   run(.9)
-  assert.equal(sounds.at(-1), 'missile-launch.wav')
+  assert.equal(sounds.at(-1), 'missile-launch.ogg')
   player.position.x = 0
   run(.5)
   assert.equal(duel.playerHp, 996)
@@ -536,11 +502,11 @@ test('cover blocks both enemy attacks and the AI reloads after 50 shots', t => {
   duel.start()
   run(17)
   assert.equal(duel.playerHp, 1000)
-  assert.equal(sounds.filter(sound => sound === 'machine-gun.wav').length, 10)
-  assert.ok(sounds.includes('machine-gun-reload.wav'))
-  assert.ok(sounds.includes('missile-impact.wav'))
+  assert.equal(sounds.filter(sound => sound === 'machine-gun.ogg').length, 10)
+  assert.ok(sounds.includes('machine-gun-reload.ogg'))
+  assert.ok(sounds.includes('missile-impact.ogg'))
   run(2)
-  assert.ok(sounds.filter(sound => sound === 'machine-gun.wav').length > 10)
+  assert.ok(sounds.filter(sound => sound === 'machine-gun.ogg').length > 10)
   enemy.dispose()
   wall.geometry.dispose()
   wall.material.dispose()
@@ -560,7 +526,7 @@ test('enemy gun volume follows distance during the same burst', t => {
   player.position.z = -3
   run(.1)
   assert.ok(gun.volume > 0 && gun.volume < initial)
-  assert.equal(sounds.filter(sound => sound === 'machine-gun.wav').length, 1)
+  assert.equal(sounds.filter(sound => sound === 'machine-gun.ogg').length, 1)
   enemy.dispose()
 })
 
@@ -581,7 +547,7 @@ test('combat feedback separates impacts, clamps lethal damage and clears on rest
   for (let shot = 0; shot < 46; shot++) {
     duel.hitEnemy('Rocket', 0)
   }
-  assert.equal(feedback.numbers.filter(({ amount }) => amount === 6).length, 1)
+  assert.equal(feedback.numbers.filter(({ amount }) => amount === 12).length, 1)
   feedback.reset()
   duel.reset()
   assert.equal(feedback.showing, false)
@@ -618,13 +584,13 @@ test('three independent Argus attack from different streets and leave three wrec
 
   mockSounds(t)
   const squad = createEnemySquad({
-    scene, model: argus.scene, animations: argus.animations, district: district.scene,
-    bounds: createAshfallBounds(), damage, duel, wreck: wreck.scene, audible: () => false, play() {}
+    scene, district: district.scene,
+    bounds: createAshfallBounds(), damage, duel, roster: argusRoster(wreck.scene), audible: () => false, play() {}
   })
   const [front, left, right] = squad.members
 
   assert.ok(front.model.position.z > 0 && left.model.position.x < 0 && right.model.position.x > 0)
-  assert.deepEqual(squad.members.map(({ hp }) => hp), [1000, 1000, 1000])
+  assert.deepEqual(squad.members.map(({ hp }) => hp), [500, 500, 500])
   duel.start()
   for (let frame = 0; frame < 360; frame++) {
     feedback.update(1 / 60)
@@ -650,7 +616,7 @@ test('three independent Argus attack from different streets and leave three wrec
   assert.equal(scene.children.filter(child => child.name === wreck.scene.name).length, 3)
   damage.reset()
   duel.reset()
-  assert.deepEqual([0, 1, 2].map(id => duel.enemyHp(id)), [1000, 1000, 1000])
+  assert.deepEqual([0, 1, 2].map(id => duel.enemyHp(id)), [500, 500, 500])
   assert.equal(duel.playerHp, 1000)
   assert.equal(duel.active, false)
   damage.dispose()
@@ -667,8 +633,8 @@ test('bullets and rockets hit the nearest living Argus regardless of spawn order
 
   mockSounds(t)
   const squad = createEnemySquad({
-    scene, model: argus.scene, animations: argus.animations, district, bounds: createAshfallBounds(),
-    damage, duel, wreck: new Object3D(), audible: () => false, play() {}
+    scene, district, bounds: createAshfallBounds(),
+    damage, duel, roster: argusRoster(new Object3D()), audible: () => false, play() {}
   })
   const effects = createArgusEffects({
     scene, sensor: argus.scene.getObjectByName('Sensor'), district, aim: camera, duel,
@@ -683,7 +649,7 @@ test('bullets and rockets hit the nearest living Argus regardless of spawn order
   for (let frame = 0; frame < 60; frame++) {
     effects.update(1 / 60)
   }
-  assert.deepEqual(squad.members.map(({ hp }) => hp), [1000, 1000, 974])
+  assert.deepEqual(squad.members.map(({ hp }) => hp), [500, 500, 474])
   assert.equal(feedback.numbers[0].id, 2)
   for (let shot = 0; shot < 45; shot++) {
     duel.hitEnemy('Rocket', 2)
@@ -691,7 +657,7 @@ test('bullets and rockets hit the nearest living Argus regardless of spawn order
   squad.update(new Vector3(), 1 / 60)
   effects.burst()
   effects.endBurst()
-  assert.deepEqual(squad.members.map(({ hp }) => hp), [1000, 996, 0])
+  assert.deepEqual(squad.members.map(({ hp }) => hp), [500, 496, 0])
   effects.dispose()
   squad.dispose()
   damage.dispose()
@@ -707,7 +673,7 @@ test('armor hits attenuate from the player to the contact point independently of
     ammo: createArgusAmmo(), aim: camera, damage: duel.hitEnemy, sensor, duel, scene,
     district: new Object3D(), targets: [enemy], audible: () => true,
     play: ({ src, volume }) => {
-      if (src.endsWith('/armor-hit.wav')) {
+      if (src.endsWith('/armor-hit.ogg')) {
         volumes.push(volume)
       }
     }
@@ -794,6 +760,8 @@ test('browser checkpoint restores an unfinished fight and keeps settings after c
     storage.save(single)
     assert.deepEqual(storage.load(), single)
   }
+  storage.save({ ...game, health: { player: 910, enemies: [980, 224] } })
+  assert.deepEqual(storage.load().health, { player: 910, enemies: [500, 224] })
   duel.reset(loaded.health)
   ammo.reset(loaded.ammo)
   assert.equal(duel.playerHp, 600)
@@ -877,7 +845,7 @@ for (const fps of [30, 120]) {
     advance(fps / 10)
     assert.equal(position.x, 0)
     advance(fps * .6)
-    assert.equal(enemy.hp, 1000)
+    assert.equal(enemy.hp, 500)
     assert.ok(Math.abs(Math.abs(position.x) - 5) < .1)
     enemy.incomingRocket(.4)
     advance(fps / 2)
@@ -889,7 +857,7 @@ test('enemy cannot dodge a rocket arriving before the reaction delay', t => {
   const { enemy, advance } = launchAtEnemy(t, 60, 0, 3)
 
   advance(30)
-  assert.equal(enemy.hp, 978)
+  assert.equal(enemy.hp, 478)
   assert.ok(Math.abs(enemy.model.position.x) < 1)
 })
 
@@ -947,8 +915,8 @@ test('touch Argus moves and aims during fire without pointer lock and dashes at 
   globalThis.window = new EventTarget()
   globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: null })
   const controller = createPlayerController({
-    scene: new Scene(), robot: 'Argus', drone: scene, animations, effects, camera, touch,
-    canvas: new EventTarget(), steps: { paused: true }, onStep() {}, onWalk() {}, onActionSound: name => sounds.push(name)
+    scene: new Scene(), model: scene, animations, effects, camera, touch,
+    canvas: new EventTarget(), onStep() {}, onWalk() {}, onActionSound: name => sounds.push(name)
   })
   const run = frames => {
     for (let i = 0; i < frames; i++) {
@@ -1038,7 +1006,7 @@ test('wounded enemy breaks sight, waits behind cover and returns', t => {
   enemy.restore(-6, 3, 0)
   player.position.set(0, 0, 16)
   duel.start()
-  for (let hit = 0; hit < 32; hit++) {
+  for (let hit = 0; hit < 16; hit++) {
     duel.hitEnemy('Rocket', 0)
   }
   assert.ok(bounds.clearPath(position, player.position))
@@ -1074,9 +1042,9 @@ test('robots sharing GLB clips keep independent animation and disposal state', t
   assert.deepEqual(changes, [true, false])
 })
 
-test('Ashfall loads only the district and one shared Argus asset pair', async t => {
+test('Ashfall loads each model, LOD and wreck once', async t => {
   const requests = []
-  const { district, getRobot, disposeAssets } = await loadAshfallAssets({
+  const { district, argus, disposeAssets } = await loadAshfallAssets({
     async loadAsync(path) {
       const scene = new Object3D()
 
@@ -1085,13 +1053,16 @@ test('Ashfall loads only the district and one shared Argus asset pair', async t 
       return { scene }
     }
   })
-  const { model, wreck } = getRobot('Argus')
+  const { model, wreck } = argus
 
   t.after(disposeAssets)
   assert.equal(district.name, '/assets/ashfall/district.glb')
   assert.equal(model.scene.name, '/assets/nvidra-argus/argus.glb')
   assert.equal(wreck.name, '/assets/nvidra-argus/wreck.glb')
-  assert.deepEqual(requests.sort(), [district.name, model.scene.name, wreck.name].sort())
+  assert.deepEqual(requests.sort(), [district.name, model.scene.name, wreck.name,
+    ...['Rack', 'Dome', 'Satellite', 'Capacitor'].map(name => '/assets/argus-modules/' + name + '.glb'),
+    ...['scout', 'assault'].flatMap(robot => [robot, 'lod1', 'wreck'].map(file => '/assets/' + robot + '/' + file + '.glb'))
+  ].sort())
 })
 
 test('a failed load releases both completed and late assets', async () => {
@@ -1113,10 +1084,11 @@ test('a failed load releases both completed and late assets', async () => {
   }
 
   await assert.rejects(loadAshfallAssets(loader), /missing wreck/)
-  assert.deepEqual(disposed, ['/assets/ashfall/district.glb'])
+  assert.equal(new Set(disposed).size, 9)
   late.resolve()
   await new Promise(resolve => setImmediate(resolve))
-  assert.deepEqual(disposed, ['/assets/ashfall/district.glb', '/assets/nvidra-argus/argus.glb'])
+  assert.equal(disposed.length, 10)
+  assert.equal(disposed.at(-1), '/assets/nvidra-argus/argus.glb')
 })
 
 test('restarting with a different squad size updates targets and victory together', t => {
@@ -1125,8 +1097,8 @@ test('restarting with a different squad size updates targets and victory togethe
   const snapshots = []
   const duel = createDuel(health => snapshots.push(health), 3)
   const options = {
-    scene, damage, duel, model: argus.scene, animations: argus.animations, district: district.scene,
-    bounds: createAshfallBounds(), wreck: new Object3D(), audible: () => false, play() {}
+    scene, damage, duel, district: district.scene,
+    bounds: createAshfallBounds(), roster: argusRoster(new Object3D()), audible: () => false, play() {}
   }
 
   mockSounds(t)
@@ -1136,7 +1108,7 @@ test('restarting with a different squad size updates targets and victory togethe
     const squad = createEnemySquad(options)
 
     assert.equal(squad.members.length, count)
-    assert.deepEqual(snapshots.at(-1).enemies, Array(count).fill(1000))
+    assert.deepEqual(snapshots.at(-1).enemies, Array(count).fill(500))
     assert.equal(duel.enemyHp(count), 0)
     for (const member of squad.members) {
       assert.equal(duel.victory, false)
@@ -1165,13 +1137,381 @@ test('higher difficulty shortens reaction time and increases attack frequency', 
     enemy.dispose()
     return {
       lateral,
-      bursts: sounds.filter(name => name === 'machine-gun.wav').length,
-      rockets: sounds.filter(name => name === 'missile-launch.wav').length
+      bursts: sounds.filter(name => name === 'machine-gun.ogg').length,
+      rockets: sounds.filter(name => name === 'missile-launch.ogg').length
     }
   })
   const [easy, normal, hard] = results
 
   for (const key of ['lateral', 'bursts', 'rockets']) {
     assert.ok(easy[key] < normal[key] && normal[key] < hard[key], JSON.stringify(results))
+  }
+})
+
+const mixedBattle = async (t, mission) => {
+  const assets = await loadAshfallAssets({ loadAsync: path => load(path.slice(8, -4)) })
+  const scene = new Scene()
+  const damage = createDamageVisuals(scene)
+  const duel = createDuel(() => {}, 3)
+
+  const [assault, scout, argus] = assets.roster
+  const roster = mission === '03' ? [argus, scout, scout] : mission === '02' ? [scout] : [assault, scout, argus]
+
+  if (mission) {
+    duel.reset(undefined, roster.length, 1000, mission)
+  }
+  mockSounds(t)
+  const squad = createEnemySquad({
+    scene, damage, duel, roster, district: assets.district,
+    bounds: createAshfallBounds(), audible: () => false, play() {}
+  })
+
+  t.after(() => {
+    squad.dispose()
+    damage.dispose()
+    assets.disposeAssets()
+  })
+  return { squad, duel, scene, assets, damage }
+}
+
+test('mixed squad uses distinct bodies, movement, attacks and wrecks', async t => {
+  const { squad, duel, scene, assets, damage } = await mixedBattle(t)
+  const [assault, scout, argus] = squad.members
+  const player = new Vector3()
+  const distances = squad.members.map(({ model }) => model.position.length())
+
+  assert.deepEqual(squad.members.map(({ name }) => name), ['Штурмовик', 'Разведчик', 'Argus'])
+  assert.ok(scout.hitbox.max.y < assault.hitbox.max.y && assault.hitbox.max.y < argus.hitbox.max.y)
+  duel.start()
+  for (let frame = 0; frame < 60; frame++) {
+    squad.update(player, 1 / 60)
+  }
+  const travel = squad.members.map(({ model }, id) => distances[id] - model.position.length())
+
+  assert.ok(travel[1] > travel[2] && travel[2] > travel[0])
+  for (const enemy of [assault, scout]) {
+    const before = duel.playerHp
+    const { wreck } = assets.roster[enemy.id]
+
+    enemy.restore(0, 7, Math.PI)
+    for (let frame = 0; frame < 180; frame++) {
+      enemy.update(player, 1 / 60)
+    }
+    assert.ok(duel.playerHp < before)
+    while (enemy.hp > 0) {
+      duel.hitEnemy('Rocket', enemy.id)
+    }
+    squad.update(player, 0)
+    assert.ok(enemy.hitbox.isEmpty())
+    const debris = scene.children.at(-1)
+    const part = debris.children[0]
+    const initial = part.position.clone()
+
+    assert.equal(debris.children.length, wreck.children.length)
+    damage.update(.25, argus.model, 1000, 2.45, squad.members)
+    assert.ok(part.position.distanceTo(initial) > .01)
+    assert.ok(wreck.children[0].position.equals(initial))
+    damage.update(1, argus.model, 1000, 2.45, squad.members)
+    const settled = part.position.clone()
+
+    damage.update(.5, argus.model, 1000, 2.45, squad.members)
+    assert.ok(part.position.equals(settled))
+  }
+  assert.equal(duel.victory, false)
+})
+
+test('mixed squad switches geometry with hysteresis and keeps animation and hitboxes', async t => {
+  const { squad } = await mixedBattle(t)
+  const camera = new PerspectiveCamera(58, 1, .1, 80)
+  const triangles = model => {
+    let count = 0
+
+    model.traverse(part => {
+      if (part.isSkinnedMesh) {
+        count += part.geometry.index.count / 3
+      }
+    })
+    return count
+  }
+
+  for (const enemy of squad.members.slice(0, 2)) {
+    const { model, height, hitbox } = enemy
+    const chest = model.getObjectByName('Chest')
+    const box = hitbox.clone()
+    const at = fraction => {
+      camera.position.copy(model.position)
+      camera.position.z += height * camera.projectionMatrix.elements[5] / (2 * fraction)
+      camera.updateMatrixWorld()
+      squad.updateLod(camera)
+      return triangles(model)
+    }
+
+    const near = at(.24)
+
+    assert.equal(at(.20), near)
+    const far = at(.17)
+
+    assert.ok(far > 0 && far < near / 2)
+    t.diagnostic(enemy.name + ' triangles ' + near + ' → ' + far)
+    assert.equal(at(.20), far)
+    assert.equal(at(.23), near)
+    assert.equal(model.getObjectByName('Chest'), chest)
+    assert.ok(hitbox.equals(box))
+  }
+})
+
+for (const blocked of [false, true]) {
+  test('Assault alternates bursts with a single laser pulse ' + (blocked ? 'behind cover' : 'in the open'), async t => {
+    const { squad, duel, scene, assets } = await mixedBattle(t)
+    const [assault] = squad.members
+    const player = new Vector3()
+    const wall = new Mesh(new BoxGeometry(12, 6, .4), new MeshBasicMaterial())
+    const advance = frames => {
+      for (let i = 0; i < frames; i++) {
+        assault.update(player, 1 / 60)
+      }
+    }
+
+    t.after(() => {
+      wall.removeFromParent()
+      wall.material.dispose()
+      wall.geometry.dispose()
+    })
+    assault.restore(0, 10, Math.PI)
+    duel.start()
+    advance(175)
+    const before = duel.playerHp
+
+    assert.ok(before < 1000)
+    if (blocked) {
+      wall.position.set(0, 2, 3)
+      assets.district.add(wall)
+      wall.updateMatrixWorld()
+    }
+    advance(15)
+    const beam = scene.children.find(child => child.geometry?.type === 'CylinderGeometry' && child.visible)
+
+    assert.ok(beam)
+    assert.equal(duel.playerHp, before - (blocked ? 0 : 32))
+    advance(35)
+    assert.equal(beam.visible, false)
+    assert.equal(duel.playerHp, before - (blocked ? 0 : 32))
+    wall.removeFromParent()
+    advance(60)
+    assert.ok(duel.playerHp < before - (blocked ? 0 : 32))
+  })
+}
+
+test('pulse fires once per press with independent rocket ammo and removes the shell on dispose', t => {
+  const { duel, enemy, scene } = setup(t)
+  const camera = new PerspectiveCamera(58, 1, .1, 80)
+  const ammo = createArgusAmmo()
+  const sensor = argus.scene.getObjectByName('Sensor')
+  const target = enemy.hitbox.getCenter(new Vector3())
+
+  ammo.reset(undefined, 'Pulse')
+  const effects = createArgusEffects({
+    ammo, aim: camera, damage: duel.hitEnemy, sensor, duel, scene, district: district.scene,
+    targets: [enemy], audible: () => false, play() {}
+  })
+
+  t.after(() => enemy.dispose())
+  camera.position.set(0, 4, -8)
+  camera.lookAt(target)
+  assert.ok(argus.scene.getObjectByName('PulseShell'))
+  assert.equal(effects.burst(), true)
+  assert.equal(effects.firing, false)
+  assert.equal(enemy.hp, 466)
+  effects.update(.79)
+  assert.equal(effects.burst(), false)
+  effects.update(.01)
+  assert.equal(effects.burst(), true)
+  assert.equal(enemy.hp, 432)
+  effects.launch()
+  assert.equal(ammo.getSnapshot().rockets, 5)
+  assert.equal(ammo.getSnapshot().rounds, 4)
+  effects.dispose()
+  assert.equal(argus.scene.getObjectByName('PulseShell'), undefined)
+})
+
+test('career dash becomes available after 3.6 seconds', () => {
+  const maneuver = createArgusManeuver(clone(argus.scene), 3.6)
+  const step = new Vector3(1, 0, 0)
+
+  assert.equal(maneuver.slide(step, 0), true)
+  maneuver.advance(3.59, step)
+  assert.equal(maneuver.slide(step, 0), false)
+  maneuver.advance(.01, step)
+  assert.equal(maneuver.slide(step, 0), true)
+})
+
+test('Argus rack follows Chest, previews independently and detaches before enemy cloning', async t => {
+  const { assets } = await mixedBattle(t)
+  const player = assets.argus.model.scene
+  const rack = createModuleRack(player, assets.equipment)
+  const { frame, Dome, Satellite } = assets.equipment
+  const point = new Vector3()
+
+  rack.show(['Dome', 'Capacitor'], true, ['02'])
+  assert.equal(frame.getObjectByName('Badge_01').visible, false)
+  assert.equal(frame.getObjectByName('Badge_02').visible, true)
+  assert.equal(assets.equipment.Capacitor.parent.name, 'Mount_Core')
+  assert.equal(assets.equipment.Capacitor.visible, true)
+  rack.show(['Dome'])
+  assert.equal(frame.parent.name, 'Chest')
+  assert.equal(Dome.parent.name, 'Mount_L')
+  assert.equal(Satellite.parent.name, 'Mount_R')
+  assert.ok(frame.getObjectByName('Mount_Core'))
+  assert.ok(Dome.visible && !Satellite.visible)
+  const preview = clone(player)
+  const second = createModuleRack(preview)
+
+  second.show(['Satellite'])
+  assert.equal(preview.getObjectByName('Module_Dome').visible, false)
+  assert.equal(preview.getObjectByName('Module_Satellite').visible, true)
+  assert.ok(Dome.visible && !Satellite.visible)
+  rack.show(['Satellite'])
+  const start = rack.emitter.getWorldPosition(point).clone()
+
+  frame.parent.rotateY(.7)
+  assert.ok(rack.emitter.getWorldPosition(point).distanceTo(start) > .4)
+  rack.detach()
+  assert.equal(player.getObjectByName('ModuleRack'), undefined)
+  rack.show([], false)
+  assert.equal(frame.visible, false)
+  second.dispose()
+  rack.dispose()
+  assert.equal(frame.parent, null)
+  assert.equal(Satellite.parent, null)
+})
+
+test('Satellite only follows visible primary hits, once in two seconds, independent of rockets and Timer', async t => {
+  const { assets, scene, duel, squad } = await mixedBattle(t)
+  const player = assets.argus.model.scene
+  const rack = createModuleRack(player, assets.equipment)
+  const modules = createCombatModules()
+  const visuals = createModuleEffects(scene, player, rack.emitter, modules, duel)
+  const camera = new PerspectiveCamera(58, 1, .1, 80)
+  const [enemy] = squad.members
+  const target = enemy.hitbox.getCenter(new Vector3())
+  const effects = createArgusEffects({
+    scene, sensor: player.getObjectByName('Sensor'), district: assets.district, aim: camera, duel,
+    targets: [enemy], ammo: createArgusAmmo(), damage: duel.hitEnemy, audible: () => false, play() {},
+    onPrimaryHit: visuals.primaryHit
+  })
+  const shoot = () => {
+    effects.burst()
+    effects.endBurst()
+  }
+
+  t.after(() => {
+    effects.dispose()
+    visuals.dispose()
+    rack.dispose()
+  })
+  rack.show(['Satellite'])
+  modules.reset('Satellite', .9)
+  camera.position.set(22, 1, 12)
+  camera.lookAt(target)
+  shoot()
+  assert.equal(modules.getSnapshot().remaining, 0)
+  camera.position.set(0, 4, -8)
+  camera.lookAt(target)
+  effects.launch()
+  for (let i = 0; i < 60; i++) {
+    effects.update(1 / 60)
+  }
+  assert.equal(enemy.hp, 478)
+  assert.equal(modules.getSnapshot().remaining, 0)
+  shoot()
+  visuals.update(.05)
+  assert.equal(enemy.hp, 450)
+  assert.equal(modules.getSnapshot().remaining, 2)
+  modules.update(1.99)
+  shoot()
+  assert.equal(enemy.hp, 446)
+  modules.update(.01)
+  shoot()
+  assert.equal(enemy.hp, 418)
+  assert.equal(modules.activate(), false)
+})
+
+test('keyboard and touch module commands ignore repeat, release and pause', async t => {
+  const { scene, animations } = await load('nvidra-argus/argus')
+  const canvas = new EventTarget()
+  const key = repeat => window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyE', repeat }))
+  let activations = 0
+
+  globalThis.window = new EventTarget()
+  globalThis.document = Object.assign(new EventTarget(), { pointerLockElement: canvas })
+  const controller = createPlayerController({
+    scene: new Scene(), model: scene, animations, camera: new PerspectiveCamera(), canvas,
+    onStep() {}, onActionSound() {}, onModule() { activations++ }
+  })
+
+  t.after(() => {
+    controller.dispose()
+    delete globalThis.window
+    delete globalThis.document
+  })
+  key(false)
+  key(true)
+  controller.action('module', true)
+  controller.action('module', false)
+  assert.equal(activations, 2)
+  controller.update(.1, true)
+  key(false)
+  controller.action('module', true)
+  assert.equal(activations, 2)
+})
+
+test('Blitz keeps player HP and replaces the destroyed Scout in the live target list', async t => {
+  const { squad, duel } = await mixedBattle(t, '02')
+  const { members } = squad
+  const [first] = members
+  const player = new Vector3()
+
+  duel.start()
+  duel.hitPlayer('Bullet', 0)
+  const hp = duel.playerHp
+
+  for (let wave = 1; wave <= 2; wave++) {
+    for (let hit = 0; hit < 100; hit++) {
+      duel.hitEnemy('Rocket', 0)
+    }
+    squad.update(player, 0)
+    assert.equal(members[0].model.visible, false)
+    assert.equal(duel.waiting, wave === 1)
+    assert.equal(duel.over, wave === 2)
+    assert.equal(duel.victory, wave === 2)
+    if (duel.waiting) {
+      duel.nextWave()
+      squad.replaceScout(-19)
+      assert.notEqual(members[0], first)
+      assert.equal(members[0].name, first.name)
+      assert.equal(members[0].model.position.x, -19)
+      assert.equal(members[0].hp, 500)
+      assert.equal(duel.playerHp, hp)
+      assert.equal(duel.active, true)
+    }
+  }
+})
+
+test('commander squad has independent guards and drops the shield on the final guard', async t => {
+  const { squad, duel } = await mixedBattle(t, '03')
+  const [boss, left, right] = squad.members
+  const player = new Vector3()
+  const shield = boss.model.children.find(part => part.geometry?.type === 'SphereGeometry')
+
+  assert.equal(boss.name, 'Комендант')
+  assert.equal(left.name, 'Разведчик')
+  assert.equal(right.name, left.name)
+  assert.notEqual(left.model, right.model)
+  for (const guard of [left, right]) {
+    for (let hit = 0; hit < 30; hit++) {
+      duel.hitEnemy('Rocket', guard.id)
+    }
+    squad.update(player, .01)
+    assert.equal(shield.visible, guard === left)
   }
 })

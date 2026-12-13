@@ -1,16 +1,16 @@
 import { Vector3 } from 'three'
 
 import { type createAshfallBounds } from '../maps/ashfall/createAshfallBounds'
-import { MAX_HP } from '../combat/createDuel'
+import { ENEMY_MAX_HP } from '../combat/createDuel'
 
 const REPLAN_SECONDS = .35
-const COVER_HP = MAX_HP * .3
+const COVER_HP = ENEMY_MAX_HP * .3
 const RETREAT_SECONDS = 6
 const HIDE_SECONDS = 2
 const RETURN_SECONDS = 8
 const FLANK_METERS = 3
 
-export const createEnemyRoute = (id: number, { routes, clearPath }: ReturnType<typeof createAshfallBounds>) => {
+export const createEnemyRoute = (id: number, { routes, clearPath }: ReturnType<typeof createAshfallBounds>, orbitMeters = 8) => {
   const flank = new Vector3()
   const side = [0, -1, 1][id] ?? 0
   let waypoint: Vector3 | undefined
@@ -45,7 +45,7 @@ export const createEnemyRoute = (id: number, { routes, clearPath }: ReturnType<t
     }
     if (retreat <= 0 && routes.walkable(position, player)) {
       replan = 0
-      if (side !== 0 && distance > 9 && distance < 16) {
+      if (side !== 0 && distance > orbitMeters + 1 && distance < 16) {
         const scale = side * FLANK_METERS / distance
 
         flank.set(player.x + (player.z - position.z) * scale, 0, player.z - (player.x - position.x) * scale)

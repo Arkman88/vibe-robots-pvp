@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createArgusAmmo } from '../src/robots/argus/weapons/createArgusAmmo.ts'
+import { registerHooks } from 'node:module'
+
+const hooks = registerHooks({
+  resolve(specifier, context, next) {
+    return next(specifier === './primaryWeapons' ? specifier + '.ts' : specifier, context)
+  }
+})
+const { createArgusAmmo } = await import('../src/robots/argus/weapons/createArgusAmmo.ts')
+
+hooks.deregister()
 
 test('empty magazine stays empty until a manual reload', () => {
   const ammo = createArgusAmmo()
@@ -56,3 +65,23 @@ for (const fps of [30, 60, 144]) {
     assert.equal(ammo.getSnapshot().rounds, 49)
   })
 }
+
+test('pulse has six charges, reloads manually and returns to the skirmish magazine', () => {
+  const ammo = createArgusAmmo()
+
+  ammo.reset(undefined, 'Pulse')
+  for (let i = 0; i < 6; i++) {
+    assert.equal(ammo.fire(), true)
+    assert.equal(ammo.fire(), false)
+    ammo.update(.8)
+  }
+  assert.equal(ammo.fire(), false)
+  assert.equal(ammo.reload(), true)
+  ammo.update(1.99)
+  assert.equal(ammo.getSnapshot().rounds, 0)
+  ammo.update(.01)
+  assert.equal(ammo.getSnapshot().rounds, 6)
+  ammo.reset()
+  assert.equal(ammo.weapon, 'Bullet')
+  assert.equal(ammo.getSnapshot().rounds, 50)
+})

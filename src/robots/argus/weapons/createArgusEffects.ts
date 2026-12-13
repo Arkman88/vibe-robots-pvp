@@ -1,7 +1,11 @@
 import { type Box3, Ray, type Intersection, type Object3D, type PerspectiveCamera, Raycaster, type Scene, Vector3 } from 'three'
 
+import { createAssaultBeam } from '../../createAssaultBeam'
+import { ROBOT_ASSETS, type Robot } from '../../robotCatalog'
+import { argusSoundUrl } from '../../../audio/argusSoundUrl'
 import { type Duel } from '../../../combat/createDuel'
 import { type ArgusAmmo, ROCKETS } from './createArgusAmmo'
+import { PRIMARY_WEAPONS } from './primaryWeapons'
 import { createArgusTracer } from './createArgusTracer'
 import { createArgusRocket } from './createArgusRocket'
 import { createImpactParticles } from '../../../effects/createImpactParticles'
@@ -11,7 +15,6 @@ const RELOAD_VOLUME = .5
 const ARMOR_HIT_VOLUME = .5
 const IMPACT_VOLUME = .7
 const FLIGHT_SPEED = 32
-const BURST_INTERVAL = .1
 const TRAIL_SPACING = .32
 
 type EffectsOptions = {
@@ -19,8 +22,10 @@ type EffectsOptions = {
   targets: readonly { id: number, hitbox: Box3, incomingRocket?: (seconds: number) => void }[]
   ammo: ArgusAmmo
   scene: Scene
+  robot?: Robot
   sensor: Object3D
   district: Object3D
+  onPrimaryHit?: (id: number, point: Vector3) => void
   onShot?: (rocket: boolean) => void
   listener?: Vector3
   aim: PerspectiveCamera | Vector3
@@ -30,18 +35,21 @@ type EffectsOptions = {
   audible: () => boolean
 }
 
-export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, district, aim, damage, play, effectsVolume, audible, listener, onShot }: EffectsOptions) => {
+export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot = 'Argus', district, aim, damage, play, effectsVolume, audible, listener, onShot, onPrimaryHit }: EffectsOptions) => {
   const camera = aim instanceof Vector3 ? undefined : aim
-  const gun = new Audio('/assets/nvidra-argus/machine-gun.wav')
-  const launch = new Audio('/assets/nvidra-argus/missile-launch.wav')
-  const impact = new Audio('/assets/nvidra-argus/missile-impact.wav')
-  const reloadSound = new Audio('/assets/nvidra-argus/machine-gun-reload.wav')
-  const armorHit = new Audio('/assets/nvidra-argus/armor-hit.wav')
+  const { weapon } = ammo
+  const { automatic, interval } = PRIMARY_WEAPONS[weapon]
+  const gun = new Audio(argusSoundUrl(automatic ? 'machine-gun' : 'missile-launch'))
+  const launch = new Audio(argusSoundUrl('missile-launch'))
+  const impact = new Audio(argusSoundUrl('missile-impact'))
+  const reloadSound = new Audio(argusSoundUrl('machine-gun-reload'))
+  const armorHit = new Audio(argusSoundUrl('armor-hit'))
   const tracks = [gun, launch, impact, reloadSound, armorHit]
   const source = new Vector3()
   const impactPosition = new Vector3()
-  const tracer = createArgusTracer(scene, sensor, camera === undefined)
-  const rocket = createArgusRocket()
+  const tracer = createArgusTracer(scene, sensor, camera === undefined, robot, weapon)
+  const beam = robot === 'Assault' ? createAssaultBeam(scene, sensor) : undefined
+  const rocket = ROBOT_ASSETS[robot].hasRockets ? createArgusRocket() : undefined
   const particles = createImpactParticles(scene)
   const raycaster = new Raycaster()
   const intersections: Intersection[] = []
@@ -51,7 +59,7 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
   const bulletPoint = new Vector3()
   const bulletNormal = new Vector3()
   const trailPoint = new Vector3()
-  const shots = Array.from({ length: ROCKETS }, () => {
+  const shots = rocket ? Array.from({ length: ROCKETS }, () => {
     const mesh = rocket.clone()
 
     mesh.visible = false
@@ -60,7 +68,7 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
       mesh, destination: new Vector3(), normal: new Vector3(),
       direction: new Vector3(), hit: false, trailDistance: 0
     }
-  })
+  }) : []
   let socket = 0
   let burstTime = 0
   let firing = false
@@ -83,12 +91,14 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
     return closest
   }
 
-  const trace = (destination: Vector3, normal: Vector3, launchPoint?: Vector3) => {
+  const trace = (destination: Vector3, normal: Vector3, launchPoint?: Vector3, attack: 'Bullet' | 'Pulse' | 'Laser' = weapon) => {
     const { ray } = raycaster
 
     if (aim instanceof Vector3) {
       if (launchPoint) {
         ray.origin.copy(launchPoint)
+      } else if (attack === 'Laser' && beam) {
+        ray.origin.copy(beam.start())
       } else {
         sensor.getWorldPosition(ray.origin)
       }
@@ -110,7 +120,10 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
       destination.copy(contact)
       normal.copy(ray.direction).negate()
       if (launchPoint === undefined) {
-        damage('Bullet', target.id)
+        damage(attack, target.id)
+        if (attack === weapon) {
+          onPrimaryHit?.(target.id, contact)
+        }
         trigger(armorHit)
       } else {
         target.incomingRocket?.(launchPoint.distanceTo(destination) / FLIGHT_SPEED)
@@ -190,7 +203,10 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
 
   district.updateWorldMatrix(true, true)
   raycaster.far = camera?.far ?? 80
-  gun.loop = true
+  gun.loop = automatic
+  if (weapon === 'Pulse') {
+    gun.playbackRate = 1.65
+  }
   reloadSound.volume = RELOAD_VOLUME
   impact.volume = IMPACT_VOLUME
   armorHit.playbackRate = 2
@@ -201,13 +217,11 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
     clear() {
       silence()
       tracer.clear()
+      beam?.clear()
       particles.clear()
       for (const { mesh } of shots) {
         mesh.visible = false
       }
-    },
-    contact(point: Vector3, normal: Vector3) {
-      particles.explode(point, normal, false)
     },
     get firing() {
       return firing
@@ -218,9 +232,17 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
         trigger(reloadSound)
       }
     },
+    laser() {
+      if (beam) {
+        if (trace(bulletPoint, bulletNormal, undefined, 'Laser')) {
+          particles.explode(bulletPoint, bulletNormal, false)
+        }
+        beam.fire(bulletPoint)
+      }
+    },
     burst() {
       if (bullet()) {
-        firing = true
+        firing = automatic
         burstTime = 0
         trigger(gun)
         return true
@@ -258,11 +280,12 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
         }
       }
       tracer.update(delta)
+      beam?.update(delta)
       ammo.update(delta)
       if (firing) {
         burstTime += delta
-        if (burstTime + 1e-9 >= BURST_INTERVAL) {
-          burstTime -= BURST_INTERVAL
+        if (burstTime + 1e-9 >= interval) {
+          burstTime -= interval
           if (bullet() === false) {
             endBurst()
           }
@@ -304,12 +327,13 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, distric
     dispose() {
       silence()
       tracer.dispose()
+      beam?.dispose()
       particles.dispose()
       for (const { mesh } of shots) {
         mesh.removeFromParent()
       }
-      rocket.material.dispose()
-      rocket.geometry.dispose()
+      rocket?.material.dispose()
+      rocket?.geometry.dispose()
     }
   }
 }

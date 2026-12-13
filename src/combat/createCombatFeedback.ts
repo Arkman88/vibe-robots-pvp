@@ -1,8 +1,8 @@
-import { MAX_HP, type Health } from './createDuel'
+import { ENEMY_MAX_HP, MAX_HP, type Health } from './createDuel'
 
 export const createCombatFeedback = (count = 1) => {
   const numbers = Array.from({ length: 12 }, () => ({ amount: 0, life: 0, id: 0 }))
-  const enemyHp = Array.from({ length: count }, () => MAX_HP)
+  const enemyHp = Array.from({ length: count }, () => ENEMY_MAX_HP)
   const incoming = new Float32Array(count)
   let index = 0
   let showing = false
@@ -22,12 +22,12 @@ export const createCombatFeedback = (count = 1) => {
       return hit
     },
     incoming,
-    shot(rocket: boolean) {
-      recoil = Math.min(.019, recoil + (rocket ? .015 : .006))
+    shot(rocket: boolean, pulse = false) {
+      recoil = Math.min(.019, recoil + (rocket ? .015 : pulse ? .012 : .006))
     },
     record({ player, enemies }: Health, id: number) {
       const enemy = enemies[id] ?? 0
-      const previous = enemyHp[id] ?? MAX_HP
+      const previous = enemyHp[id] ?? ENEMY_MAX_HP
       const entry = numbers[index]
 
       if (enemy < previous && entry) {
@@ -58,15 +58,15 @@ export const createCombatFeedback = (count = 1) => {
         }
       }
     },
-    reset(saved?: Health) {
+    reset(saved?: Health, maximum = MAX_HP) {
       recoil = 0
       hit = 0
       incoming.fill(0)
       index = 0
       showing = false
-      playerHp = saved?.player ?? MAX_HP
+      playerHp = saved?.player ?? maximum
       for (let id = 0; id < count; id++) {
-        enemyHp[id] = saved?.enemies[id] ?? MAX_HP
+        enemyHp[id] = saved?.enemies[id] ?? ENEMY_MAX_HP
       }
       for (const entry of numbers) {
         entry.life = 0

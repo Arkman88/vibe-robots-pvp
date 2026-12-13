@@ -15,9 +15,9 @@ export const createArgusMovement = () => {
       velocity.setScalar(0)
       peakSpeed = 0
     },
-    advance(direction: Vector3, delta: number, displacement: Vector3) {
+    advance(direction: Vector3, delta: number, displacement: Vector3, walkFactor = 1) {
       const speed = velocity.length()
-      const target = direction.lengthSq() > 0 ? WALK_MPS : 0
+      const target = direction.lengthSq() > 0 ? WALK_MPS * walkFactor : 0
       const braking = target < speed
       const rate = braking ? Math.max(speed, peakSpeed) / BRAKING_SECONDS : target / ACCELERATION_SECONDS
       const difference = change.copy(direction).multiplyScalar(target).sub(velocity).length()

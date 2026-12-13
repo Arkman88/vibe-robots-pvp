@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
-import { type ArgusAmmo, MAGAZINE, REFILL_SECONDS, RELOAD_SECONDS, ROCKETS } from '../robots/argus/weapons/createArgusAmmo'
+import { type ArgusAmmo, REFILL_SECONDS, RELOAD_SECONDS, ROCKETS } from '../robots/argus/weapons/createArgusAmmo'
+import { PRIMARY_WEAPONS } from '../robots/argus/weapons/primaryWeapons'
 import './argusHud.css'
 
 type MeterProps = {
@@ -40,7 +41,8 @@ const Meter = ({ label, count, capacity, remaining, duration, icon }: MeterProps
 
 type ArgusHudProps = { ammo: ArgusAmmo, active: boolean }
 
-export const ArgusHud = ({ ammo: { subscribe, getSnapshot }, active }: ArgusHudProps) => {
+export const ArgusHud = ({ ammo: { subscribe, getSnapshot, weapon }, active }: ArgusHudProps) => {
+  const { name, magazine } = PRIMARY_WEAPONS[weapon]
   const { rounds, rockets, gunTime, rocketTime } = useSyncExternalStore(subscribe, getSnapshot)
 
   return <>
@@ -57,7 +59,7 @@ export const ArgusHud = ({ ammo: { subscribe, getSnapshot }, active }: ArgusHudP
       </div>
     )}
     <aside className="argus-hud" aria-label="Боезапас">
-      <Meter label="Пулемёт" count={rounds} capacity={MAGAZINE} remaining={gunTime} duration={RELOAD_SECONDS} icon={GUN_ICON} />
+      <Meter label={name} count={rounds} capacity={magazine} remaining={gunTime} duration={RELOAD_SECONDS} icon={GUN_ICON} />
       <Meter label="Ракеты" count={rockets} capacity={ROCKETS} remaining={rocketTime} duration={REFILL_SECONDS} icon={ROCKET_ICON} />
     </aside>
   </>

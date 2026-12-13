@@ -1,5 +1,6 @@
 import { lazy, Suspense, useLayoutEffect, useState } from 'react'
 
+import { ENEMY_MAX_HP, MAX_HP } from './combat/createDuel'
 import { RotationPrompt } from './ui/RotationPrompt'
 import { watchGameOrientation } from './ui/watchGameOrientation'
 import argus from '../art/renders/Nvidra-Argus.png'
@@ -98,7 +99,7 @@ export const GamePage = () => {
       <div>
         <div className="page-tag">01　 /　 ОБ ИГРЕ</div>
         <h2>Бой на Ashfall</h2>
-        <p>Управляй Argus от третьего лица. Перед боем выбери число противников и сложность ИИ. У каждого робота, включая твой, по 1000 очков здоровья.</p>
+        <p>Управляй Argus от третьего лица. Перед боем выбери число противников и сложность ИИ. У твоего Argus {MAX_HP} HP, у каждого противника — {ENEMY_MAX_HP} HP.</p>
         <p>Используй здания как укрытия, меняй позицию рывком и следи за магазином. Пулемёт нужно перезаряжать вручную. Для победы уничтожь всех противников.</p>
         <p>Сейчас доступен одиночный бой. Прогресс сохраняется в этом браузере.</p>
       </div>

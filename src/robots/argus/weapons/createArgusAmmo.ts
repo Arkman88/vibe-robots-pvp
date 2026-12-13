@@ -1,11 +1,15 @@
-export const MAGAZINE = 50
+import { type Primary, PRIMARY_WEAPONS } from './primaryWeapons'
+
+export const MAGAZINE = PRIMARY_WEAPONS.Bullet.magazine
 export const ROCKETS = 6
 export const RELOAD_SECONDS = 2
 export const REFILL_SECONDS = 5
 
 export const createArgusAmmo = () => {
   const listeners = new Set<() => void>()
-  let rounds = MAGAZINE
+  let weapon: Primary = 'Bullet'
+  let cooldown = 0
+  let rounds: number = MAGAZINE
   let rockets = ROCKETS
   let reload = 0
   let refill = 0
@@ -25,8 +29,13 @@ export const createArgusAmmo = () => {
   }
 
   return {
-    reset(saved?: typeof snapshot) {
-      rounds = saved?.rounds ?? MAGAZINE
+    get weapon() {
+      return weapon
+    },
+    reset(saved?: typeof snapshot, primary: Primary = 'Bullet') {
+      weapon = primary
+      cooldown = 0
+      rounds = saved?.rounds ?? PRIMARY_WEAPONS[weapon].magazine
       rockets = saved?.rockets ?? ROCKETS
       reload = saved?.gunTime ?? 0
       refill = saved?.rocketTime ?? 0
@@ -38,7 +47,10 @@ export const createArgusAmmo = () => {
     },
     getSnapshot: () => snapshot,
     fire() {
-      if (rounds > 0 && reload === 0) {
+      if (rounds > 0 && reload === 0 && cooldown === 0) {
+        if (PRIMARY_WEAPONS[weapon].automatic === false) {
+          cooldown = PRIMARY_WEAPONS[weapon].interval
+        }
         rounds--
         publish()
         return true
@@ -46,7 +58,7 @@ export const createArgusAmmo = () => {
       return false
     },
     reload() {
-      if (rounds < MAGAZINE && reload === 0) {
+      if (rounds < PRIMARY_WEAPONS[weapon].magazine && reload === 0) {
         reload = RELOAD_SECONDS
         publish()
         return true
@@ -65,12 +77,15 @@ export const createArgusAmmo = () => {
       return false
     },
     update(delta: number) {
+      if (cooldown > 0) {
+        cooldown = cooldown > delta + 1e-9 ? cooldown - delta : 0
+      }
       if (reload > 0 || refill > 0) {
         if (reload > 0) {
           reload -= delta
           if (reload < 1e-8) {
             reload = 0
-            rounds = MAGAZINE
+            rounds = PRIMARY_WEAPONS[weapon].magazine
           }
         }
         if (refill > 0) {

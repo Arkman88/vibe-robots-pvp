@@ -1,7 +1,7 @@
 import { DIFFICULTIES, type Difficulty } from '../ai/difficulty'
 import { HALF_EXTENT } from '../maps/ashfall/ashfallLayout'
 import { MAGAZINE, RELOAD_SECONDS, REFILL_SECONDS, ROCKETS, type ArgusAmmo } from '../robots/argus/weapons/createArgusAmmo'
-import { MAX_HP, type Health } from '../combat/createDuel'
+import { ENEMY_MAX_HP, MAX_HP, type Health } from '../combat/createDuel'
 
 const SAVE_KEY = 'vibe-robots-pvp.ashfall.v1'
 const SETTINGS_KEY = 'vibe-robots-pvp.settings.v1'
@@ -88,6 +88,8 @@ export const createGameStorage = (capacity: number) => {
             (rockets === 0) === (rocketTime > 0) && Number.isFinite(yaw) &&
             Number.isFinite(pitch) && pitch >= -.25 && pitch <= 1.18 &&
             Number.isFinite(distance) && distance >= 5 && distance <= 14) {
+          // Older saves allowed enemies up to the player's maximum.
+          health.enemies = health.enemies.map(hp => Math.min(hp, ENEMY_MAX_HP))
           return game
         }
       }

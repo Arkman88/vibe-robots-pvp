@@ -8,10 +8,10 @@ const HEIGHT_METERS = 1.5
 const TOUCHDOWN = PREP_SECONDS + FLIGHT_SECONDS
 const JUMP_SECONDS = TOUCHDOWN + LANDING_SECONDS
 const DISTANCE_METERS = 5
-const COOLDOWN_SECONDS = 4
+export const DASH_SECONDS = 4
 export const SLIDE_PEAK_MPS = 1.5 * DISTANCE_METERS / SLIDE_SECONDS
 
-export const createArgusManeuver = (model: Object3D) => {
+export const createArgusManeuver = (model: Object3D, dashSeconds = DASH_SECONDS) => {
   const axis = new Vector3()
   const bone = (name: string) => {
     const joint = model.getObjectByName(name)
@@ -94,7 +94,7 @@ export const createArgusManeuver = (model: Object3D) => {
           axis.set(-Math.sin(yaw), 0, -Math.cos(yaw))
         }
         elapsed = 0
-        cooldown = COOLDOWN_SECONDS
+        cooldown = dashSeconds
         return true
       }
       return false

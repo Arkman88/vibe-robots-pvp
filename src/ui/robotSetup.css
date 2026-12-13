@@ -1,0 +1,37 @@
+.robot-layout {
+  display: grid;
+  width: min(100%, 880px);
+  grid-template-columns: minmax(0, 1.3fr) minmax(240px, 1fr);
+  gap: 5%;
+  flex: none;
+  align-items: center;
+}
+.robot-layout section {
+  text-align: center;
+  background: radial-gradient(ellipse, #344952, #101e29 72%);
+  padding: 12px;
+  border-bottom: 3px solid #baff50;
+}
+.robot-setup canvas { width: 100%; height: min(65dvh, 460px); touch-action: none; }
+.robot-setup form { display: grid; gap: 12px; }
+.robot-setup label { display: grid; gap: 6px; }
+.robot-setup input {
+  width: 100%;
+  min-width: 0;
+  background: #0f1c25;
+  border: 1px solid #57656c;
+  border-radius: 6px;
+  padding: 12px;
+  color: white;
+  font-size: 16px;
+}
+.robot-setup input:focus { outline: 2px solid #baff50; }
+.robot-setup button { min-height: 42px; }
+.robot-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.robot-link bdi, .robot-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.robot-link small { color: #baff50; flex: none; }
+.robot-name { display: block; color: #baff50; margin-bottom: 4px; }
+@media (max-width: 560px) and (orientation: portrait) {
+  .robot-layout { grid-template-columns: 1fr; gap: 16px; }
+  .robot-setup canvas { height: 36dvh; }
+}

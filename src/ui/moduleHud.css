@@ -1,0 +1,27 @@
+.module-hud {
+  position: absolute;
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 92px));
+  left: 3%;
+  color: #94e9ff;
+  background: #0c171eeb;
+  padding: 8px 12px;
+  border-left: 3px solid currentColor;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.touch-mode .module-hud {
+  bottom: auto;
+  left: var(--edge-left);
+  top: calc(var(--top) + 52px);
+  font-size: 11px;
+}
+.touch-mode .module-action {
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 2;
+  border: 1px solid currentColor;
+  min-width: 86px;
+  min-height: 46px;
+}
+.module-action:disabled { color: #a4b6bb; }

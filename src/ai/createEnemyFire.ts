@@ -4,9 +4,10 @@ import { AI_PROFILES, DEFAULT_DIFFICULTY, type Difficulty } from './difficulty'
 import { createArgusAmmo } from '../robots/argus/weapons/createArgusAmmo'
 import { createArgusEffects } from '../robots/argus/weapons/createArgusEffects'
 import { type Duel } from '../combat/createDuel'
-import { createArgusBody } from '../robots/argus/createArgusBody'
+import { createRobotBody } from '../robots/createRobotBody'
+import { ROBOT_ASSETS, type Robot } from '../robots/robotCatalog'
+import { ENEMY_PROFILES } from './enemyProfiles'
 
-const BURST_SECONDS = .5
 const ENGAGE_METERS = 15
 
 export type EnemyFireOptions = {
@@ -20,18 +21,21 @@ export type EnemyFireOptions = {
   audible: () => boolean
 }
 
-export const createEnemyFire = ({ difficulty = DEFAULT_DIFFICULTY, id, scene, district, duel, play, effectsVolume, audible }: EnemyFireOptions, sensor: Object3D) => {
+export const createEnemyFire = ({ difficulty = DEFAULT_DIFFICULTY, id, scene, district, duel, play, effectsVolume, audible }: EnemyFireOptions, sensor: Object3D, robot: Robot = 'Argus') => {
+  const { hasRockets } = ROBOT_ASSETS[robot]
+  const { burstSeconds } = ENEMY_PROFILES[robot]
   const { burstInterval, rocketInterval } = AI_PROFILES[difficulty]
   const ammo = createArgusAmmo()
-  const { hitbox, center, sync } = createArgusBody()
+  const { hitbox, center, sync } = createRobotBody('Argus')
   const aim = new Vector3()
   const effects = createArgusEffects({
-    scene, district, duel, play, effectsVolume, audible, sensor, ammo, targets: [{ id, hitbox }], aim,
+    scene, district, duel, play, effectsVolume, audible, sensor, robot, ammo, targets: [{ id, hitbox }], aim,
     damage: duel.hitPlayer, listener: center
   })
   let burstDelay = 1.5 + id
   let rocketDelay = 2.4 + id
   let remaining = 0
+  let laserNext = false
 
   return {
     effects,
@@ -55,11 +59,17 @@ export const createEnemyFire = ({ difficulty = DEFAULT_DIFFICULTY, id, scene, di
       if (duel.active && engaged && effects.firing === false) {
         // Hold the aim point through each burst so the player can dodge.
         aim.copy(center)
-        if (rocketDelay <= 1e-9 && state.rockets > 0) {
+        if (hasRockets && rocketDelay <= 1e-9 && state.rockets > 0) {
           effects.launch()
           rocketDelay = rocketInterval
+        } else if (burstDelay <= 1e-9 && laserNext) {
+          effects.laser()
+          laserNext = false
+          burstDelay = burstInterval
+          return true
         } else if (burstDelay <= 1e-9 && effects.burst()) {
-          remaining = BURST_SECONDS
+          laserNext = robot === 'Assault'
+          remaining = burstSeconds
           burstDelay = burstInterval
           return true
         }

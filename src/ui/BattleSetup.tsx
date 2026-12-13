@@ -16,16 +16,18 @@ type SetupProps = {
   battle: Battle
   canContinue: boolean
   onNew: (battle: Battle) => void
+  onContinue: () => void
   onBack: () => void
 }
 
-export const BattleSetup = ({ battle, canContinue, onNew, onBack }: SetupProps) => {
+export const BattleSetup = ({ battle, canContinue, onNew, onContinue, onBack }: SetupProps) => {
   const [count, setCount] = useState(battle.count)
   const [difficulty, setDifficulty] = useState(battle.difficulty)
 
   return <header className="pause-menu battle-setup">
     <strong>ASHFALL　/　ARGUS</strong>
-    <h2>Подготовка к бою</h2>
+    <h2>Быстрый бой</h2>
+    {canContinue && <button onClick={onContinue}>Продолжить сохранённый бой</button>}
     <section>
       <h3>Противники</h3>
       <div role="group" aria-label="Число противников">

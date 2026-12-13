@@ -4,19 +4,34 @@ import {
   PerspectiveCamera, Scene,
   WebGLRenderer
 } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
+import { createCombatModules } from '../combat/createCombatModules'
+import { createModuleEffects } from '../effects/createModuleEffects'
+import { createModuleRack } from '../robots/argus/createModuleRack'
+import { ModuleHud } from '../ui/ModuleHud'
+import { createBattleEnding } from './createBattleEnding'
+import { argusStats } from '../career/argusStats'
+import { BASIC_LOADOUT, type Loadout } from '../career/loadout'
+import { AIM_METERS } from '../robots/argus/weapons/primaryWeapons'
+import { createBlitz } from '../career/createBlitz'
+import { CAMPAIGN, type Mission } from '../career/campaign'
+import { career } from '../career/career'
+import { createRepairKit } from '../career/createRepairKit'
+import { DUEL_MISSION } from '../career/duelMission'
+import { CareerMenu, type CareerOutcome } from '../ui/CareerMenu'
+import { argusSoundUrl } from '../audio/argusSoundUrl'
 import { TouchControls } from '../ui/TouchControls'
 import { createTouchInput, type TouchAction } from '../player/createTouchInput'
 import { DEFAULT_DIFFICULTY, type Battle } from '../ai/difficulty'
-import { GameMenu } from '../ui/GameMenu'
+import { RobotSetup } from '../ui/RobotSetup'
+import { robotStorage, type RobotProfile } from '../storage/robotProfile'
+import { GameMenu, type Section } from '../ui/GameMenu'
 import { createGameStorage, type SaveGame, type Settings } from '../storage/createGameStorage'
 import { createCombatHud } from '../ui/createCombatHud'
 import { createCombatFeedback } from '../combat/createCombatFeedback'
 import { createDamageVisuals } from '../effects/createDamageVisuals'
-import { ROBOTS, AVAILABLE_ROBOTS, type Robot } from '../robots/robotCatalog'
-import { readSelectedRobot, ROBOT_KEY } from '../storage/readSelectedRobot'
-import { createDuel, type Health, MAX_HP } from '../combat/createDuel'
+import { createDuel, ENEMY_MAX_HP, type Health, MAX_HP } from '../combat/createDuel'
 import { GROUND_Y, SPAWNS } from '../maps/ashfall/ashfallLayout'
 import { createEnemySquad } from '../ai/createEnemySquad'
 import { DuelHud } from '../ui/DuelHud'
@@ -37,51 +52,68 @@ const CAMERA_PIVOT_HEIGHT = 1.85
 const SHOULDER_OFFSET = 1.35
 const CAMERA_LIFT = 2.25
 
-const CONTROLS: Record<Robot, string> = {
-  'Repair Drone': 'WASD · ЛКМ — удар · ПКМ — вихрь · Q — импульс · Shift / пробел — рывок · Колесо — масштаб',
-  Argus: 'WASD · Shift — рывок · Space — прыжок · ЛКМ — пулемёт · ПКМ — ракета · R — перезарядка · Колесо — масштаб'
-}
+const CONTROLS = 'WASD · Shift — рывок · Space — прыжок · ЛКМ — пулемёт · ПКМ — ракета · R — перезарядка · Колесо — масштаб'
 
 type SceneProps = { onLeave: () => void, touchMode: boolean, blocked: boolean }
 
 export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
-  const [health, setHealth] = useState<Health>(() => ({ player: MAX_HP, enemies: SPAWNS.map(() => MAX_HP) }))
-  const defeated = health.player === 0
-  const restart = useRef<((battle: Battle, saved?: SaveGame) => void) | null>(null)
+  const [health, setHealth] = useState<Health>(() => ({ player: MAX_HP, enemies: SPAWNS.map(() => ENEMY_MAX_HP) }))
+  const [robotProfile, setRobotProfile] = useState<RobotProfile | undefined>(robotStorage.read)
+  const [editingRobot, setEditingRobot] = useState(false)
+  const [asset, setAsset] = useState<GLTF>()
+  const [maxHp, setMaxHp] = useState(MAX_HP)
+  const [damageEvent, setDamageEvent] = useState(0)
+  const [wave, setWave] = useState('')
+  const [inCareer, setInCareer] = useState(false)
+  const guards = health.enemies.slice(1).filter(hp => hp > 0).length
+  const objective = inCareer && health.enemies.length === 3
+    ? guards ? 'Щит Коменданта · Осталось Разведчиков ' + guards : 'Щит снят · Уничтожь Коменданта'
+    : wave
+  const over = health.player === 0 || (!health.waiting && health.enemies.every(hp => hp === 0))
+  const restart = useRef<((battle: Battle, saved?: SaveGame, attemptId?: string, loadout?: Loadout, mission?: Mission) => void) | null>(null)
   const checkpoint = useRef<(() => void) | null>(null)
   const [touch] = useState(() => touchMode ? createTouchInput() : undefined)
   const touchAction = useRef<((action: TouchAction, pressed: boolean) => void) | null>(null)
-  const [saved] = useState(storage.load)
+  const [saved, setSaved] = useState(storage.load)
+  const [section, setSection] = useState<Section>()
+  const careerOpen = section !== undefined
+  const [outcome, setOutcome] = useState<CareerOutcome>()
+  const [kitAvailable, setKitAvailable] = useState(false)
   const [battle, setBattle] = useState<Battle>(() => ({
     count: saved?.enemies.length ?? SPAWNS.length,
     difficulty: saved?.difficulty ?? DEFAULT_DIFFICULTY
   }))
-  const [menu, setMenu] = useState<'start' | 'pause' | 'main' | null>('start')
+  const [menu, setMenu] = useState<'start' | 'pause' | 'main' | 'result' | null>('start')
+  const returnToMenu = () => {
+    const game = storage.load()
+
+    setSaved(game)
+    setBattle({ count: game?.enemies.length ?? SPAWNS.length, difficulty: game?.difficulty ?? DEFAULT_DIFFICULTY })
+    setMenu('start')
+    setInCareer(false)
+    setSection(undefined)
+    setOutcome(undefined)
+  }
   const paused = menu !== null
-  const showHud = menu === null || menu === 'pause'
+  const showHud = over === false && (menu === null || menu === 'pause')
   const canContinue = menu === 'start' ? saved !== null : menu === 'pause' || (health.player > 0 && health.enemies.some(hp => hp > 0))
   const [storageError, setStorageError] = useState(false)
   const [settings, setSettings] = useState(storage.settings)
   const preferences = useRef(settings)
+  const [modules] = useState(createCombatModules)
   const [ammo] = useState(createArgusAmmo)
   const overlay = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const selectRobot = useRef<((robot: Robot) => void) | null>(null)
-  const [robot, setRobot] = useState<Robot>(readSelectedRobot)
   const speed = useRef(0)
   const audio = useRef<HTMLAudioElement>(null)
   const torso = useRef<HTMLAudioElement>(null)
   const effects = useRef<ReturnType<typeof createArgusEffects> | undefined>(undefined)
   const silenceEnemy = useRef<(() => void) | null>(null)
   const turnSound = useRef<ReturnType<typeof createTurnSound> | null>(null)
-  const quick = useRef<HTMLAudioElement>(null)
-  const spin = useRef<HTMLAudioElement>(null)
-  const pulse = useRef<HTMLAudioElement>(null)
   const dash = useRef<HTMLAudioElement>(null)
   const jump = useRef<HTMLAudioElement>(null)
   const landing = useRef<HTMLAudioElement>(null)
   const actionSound = useRef<HTMLAudioElement | null>(null)
-  const walking = useRef(false)
   const music = useRef<HTMLAudioElement>(null)
   const [soundError, setSoundError] = useState(false)
   const [status, setStatus] = useState('Загрузка модели…')
@@ -117,20 +149,6 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
     }
   }
 
-  const syncSound = (playing: boolean) => {
-    const { current } = audio
-
-    if (current) {
-      if (playing) {
-        current.playbackRate = 1
-        current.currentTime = 0
-        playEffect(current)
-      } else {
-        current.pause()
-      }
-    }
-  }
-
   const pause = () => {
     if (speed.current > 0 && restart.current) {
       speed.current = 0
@@ -139,7 +157,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
       silenceEnemy.current?.()
       turnSound.current?.stop()
       actionSound.current?.pause()
-      syncSound(false)
+      audio.current?.pause()
       checkpoint.current?.()
       setMenu('pause')
       if (document.pointerLockElement === canvas.current) {
@@ -164,7 +182,6 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
     if (current && audible() && current.ended === false) {
       playEffect(current)
     }
-    syncSound(audible() && walking.current)
     canvas.current?.focus()
     if (touch === undefined) {
       void canvas.current?.requestPointerLock?.()?.catch(() => canvas.current?.focus())
@@ -182,13 +199,13 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
   useEffect(() => {
     const { current } = canvas
     const scene = new Scene()
-    const camera = new PerspectiveCamera(58, 1, 0.1, 80)
+    const camera = new PerspectiveCamera(58, 1, 0.1, AIM_METERS)
     const sun = new DirectionalLight(0xffe4ba, 3)
     const feedback = createCombatFeedback(SPAWNS.length)
     const duel = createDuel((health, id) => {
       feedback.record(health, id)
       setHealth(health)
-    }, battle.count)
+    }, battle.count, modules)
     const bounds = createAshfallBounds()
     const target = new Vector3()
     const aimPoint = new Vector3()
@@ -266,34 +283,48 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
       sun.position.set(19, 34, 16)
       scene.add(sun, sun.target, new HemisphereLight(0xe0f5ff, 0xbda88a, 1.7))
 
-      loadAshfallAssets(loader).then(({ district, getRobot, disposeAssets }) => {
-        const argus = getRobot('Argus')
+      loadAshfallAssets(loader).then(({ district, argus, roster, equipment, disposeAssets }) => {
         const steps = audio.current
         const motor = torso.current
         let previous = performance.now()
 
         if (active && steps && motor) {
-          const tracks = { Quick: quick, Heavy: spin, Pulse: pulse, Dash: dash, Jump: jump, Landing: landing }
+          const tracks = { Dash: dash, Jump: jump, Landing: landing }
           const damage = createDamageVisuals(scene)
+          const blitz = createBlitz(scene, setWave)
+          let mission: Mission = '01'
+          let elapsed = 0
+          let healed = false
+          const kit = createRepairKit(scene, duel)
+          let stats = argusStats(BASIC_LOADOUT)
+          let attempt: string | undefined
+          let ending: ReturnType<typeof createBattleEnding> | undefined
           let { difficulty } = battle
-          let selected = robot
-          let drone = getRobot(selected).model.scene
+          const { model } = argus
+          const player = model.scene
+          const rack = createModuleRack(player, equipment)
+          const moduleEffects = createModuleEffects(scene, player, rack.emitter, modules, duel)
           const spawnSquad = () => createEnemySquad({
-            difficulty, damage, wreck: argus.wreck,
-            scene, model: argus.model.scene, animations: argus.model.animations, bounds, duel, district, play: playSound, effectsVolume, audible
+            difficulty, damage, scene, bounds, duel, district, play: playSound, effectsVolume, audible,
+            roster: mission === '03' ? [roster[2], roster[1], roster[1]] : mission === '02' ? [roster[1]] : roster
           })
           let squad = spawnSquad()
-          const sensor = argus.model.scene.getObjectByName('Sensor')
-          const bindRobot = (name: Robot) => {
-            effects.current = name === 'Argus' && sensor ? createArgusEffects({
+          const sensor = player.getObjectByName('Sensor')
+          const bindPlayer = () => {
+            effects.current = sensor ? createArgusEffects({
               duel, targets: squad.members, ammo, scene, sensor, district, aim: camera,
-              damage: duel.hitEnemy, onShot: feedback.shot, play: playSound, effectsVolume, audible
+              onPrimaryHit: stats.modules.includes('Satellite') ? moduleEffects.primaryHit : undefined,
+              damage: duel.hitEnemy, onShot: rocket => feedback.shot(rocket, stats.weapon === 'Pulse'), play: playSound, effectsVolume, audible
             }) : undefined
 
             return createPlayerController({
-              scene, touch, effects: effects.current,
-              robot: name, drone, animations: getRobot(name).model.animations, camera, canvas: current, steps,
-              onContact: action => squad.strike(drone, action),
+              onModule: () => {
+                if (speed.current > 0 && duel.over === false && modules.activate()) {
+                  duel.start()
+                }
+              },
+              scene, touch, dashSeconds: stats.dashSeconds, effects: effects.current,
+              model: player, animations: model.animations, camera, canvas: current,
               onActionSound: action => {
                 const track = action ? tracks[action].current : null
 
@@ -312,36 +343,29 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
                   steps.currentTime = .5
                   playEffect(steps)
                 }
-              },
-              onWalk: moving => {
-                if (name === 'Repair Drone') {
-                  walking.current = moving
-                  syncSound(moving && audible())
-                }
               }
             })
           }
 
-          let controller = bindRobot(selected)
+          let controller = bindPlayer()
           const turn = createTurnSound(motor, playSound)
 
           const stopAudio = () => {
             squad.silence()
             turn.stop()
             effects.current?.silence()
-            walking.current = false
             steps.pause()
             actionSound.current?.pause()
             actionSound.current = null
           }
 
-          let playing = false
+          let savingSkirmish = false
           let nextSave = 0
           const save = () => {
-            if (playing) {
+            if (savingSkirmish) {
               const game = duel.over ? null : {
                 difficulty,
-                player: { x: drone.position.x, z: drone.position.z, yaw: 2 * Math.atan2(drone.quaternion.y, drone.quaternion.w) },
+                player: { x: player.position.x, z: player.position.z, yaw: 2 * Math.atan2(player.quaternion.y, player.quaternion.w) },
                 enemies: squad.members.map(({ model: { position, quaternion } }) => ({
                   x: position.x, z: position.z, yaw: 2 * Math.atan2(quaternion.y, quaternion.w)
                 })),
@@ -352,7 +376,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
               if (storage.save(game) === false) {
                 setStorageError(true)
               }
-              playing = game !== null
+              savingSkirmish = game !== null
               nextSave = performance.now() + 2000
             }
           }
@@ -372,21 +396,38 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
           checkpoint.current = save
           window.addEventListener('pagehide', save)
           document.addEventListener('visibilitychange', onVisibility)
-          restart.current = (nextBattle, saved) => {
+          restart.current = (nextBattle, saved, attemptId, loadout = BASIC_LOADOUT, selected = '01') => {
+            mission = selected
+            elapsed = 0
+            healed = false
+            stats = argusStats(loadout)
+            setMaxHp(stats.maxHp)
+            ending?.reset()
+            ending = undefined
+            attempt = attemptId
+            setInCareer(Boolean(attempt))
+            setSection(undefined)
+            setOutcome(undefined)
+            setKitAvailable(Boolean(attempt))
+            kit.reset(Boolean(attempt))
+            blitz.reset(mission === '02', stats.modules)
             stopAudio()
             controller.dispose()
             squad.dispose()
             damage.reset()
-            drone.visible = true
+            player.visible = true
             difficulty = nextBattle.difficulty
             setBattle(nextBattle)
-            duel.reset(saved?.health, nextBattle.count)
+            setDamageEvent(0)
+            duel.reset(saved?.health, nextBattle.count, stats.maxHp, attempt ? mission : undefined)
+            modules.reset(stats.modules.find(id => id !== 'Capacitor'), stats.moduleCooldownFactor)
+            moduleEffects.clear()
             hud.reset()
-            feedback.reset(saved?.health)
-            ammo.reset(saved?.ammo)
-            drone.position.set(saved?.player.x ?? 0, GROUND_Y, saved?.player.z ?? 0)
-            drone.rotation.set(0, saved?.player.yaw ?? 0, 0)
-            sun.target.position.copy(drone.position).setY(0)
+            feedback.reset(saved?.health, stats.maxHp)
+            ammo.reset(saved?.ammo, stats.weapon)
+            player.position.set(saved?.player.x ?? 0, GROUND_Y, saved?.player.z ?? 0)
+            player.rotation.set(0, saved?.player.yaw ?? 0, 0)
+            sun.target.position.copy(player.position).setY(0)
             sun.position.set(19, 34, 16).add(sun.target.position)
             yaw = saved?.yaw ?? Math.PI
             pitch = saved?.pitch ?? .2
@@ -395,41 +436,24 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             syncMusic()
             previous = performance.now()
             setMenu(null)
+            rack.detach()
             squad = spawnSquad()
+            if (mission === '02') {
+              squad.members[0]?.restore(0, 14, Math.PI)
+            }
+            rack.show(stats.modules, Boolean(attempt), attempt ? career.read()?.badges : undefined)
             if (saved) {
               saved.enemies.forEach(({ x, z, yaw }, id) => squad.members[id]?.restore(x, z, yaw))
-              squad.update(drone.position, 0)
+              squad.update(player.position, 0)
             }
-            controller = bindRobot(selected)
-            playing = true
+            controller = bindPlayer()
+            savingSkirmish = attempt === undefined
             save()
-            follow(drone.position)
+            follow(player.position)
             current.focus({ preventScroll: true })
             if (touch === undefined) {
               void current.requestPointerLock?.()?.catch(() => current.focus())
             }
-          }
-          selectRobot.current = name => {
-            const next = AVAILABLE_ROBOTS.includes(name) ? getRobot(name).model.scene : undefined
-
-            if (next && next !== drone) {
-              stopAudio()
-              controller.dispose()
-              selected = name
-              next.position.copy(drone.position)
-              next.quaternion.copy(drone.quaternion)
-              scene.remove(drone)
-              drone = next
-              controller = bindRobot(name)
-              scene.add(drone)
-              setRobot(name)
-              try {
-                localStorage.setItem(ROBOT_KEY, name)
-              } catch {
-                // Storage may be unavailable in private browsing.
-              }
-            }
-            current.focus({ preventScroll: true })
           }
           release = () => {
             window.removeEventListener('pagehide', save)
@@ -438,22 +462,27 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             checkpoint.current = null
             stopAudio()
             restart.current = null
+            rack.dispose()
+            moduleEffects.dispose()
+            kit.dispose()
+            blitz.dispose()
             damage.dispose()
             squad.dispose()
             effects.current = undefined
-            selectRobot.current = null
             silenceEnemy.current = null
             turnSound.current = null
             controller.dispose()
             disposeAssets()
           }
-          drone.position.y = GROUND_Y
+          player.position.y = GROUND_Y
           district.traverse(part => {
             part.castShadow = true
             part.receiveShadow = true
           })
-          scene.add(district, drone)
-          follow(drone.position)
+          scene.add(district, player)
+          follow(player.position)
+          rack.show([], false)
+          setAsset(model)
           setStatus('')
           renderer.setAnimationLoop(now => {
             const delta = Math.max(0, Math.min((now - previous) / 1000, 0.1))
@@ -470,45 +499,90 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
                 touch.pitchDelta = 0
               }
               feedback.update(delta)
+              modules.update(delta)
+              if (attempt) {
+                elapsed += delta
+              }
             }
-            displacement = controller.update(delta, speed.current === 0 || duel.defeated)
+            displacement = controller.update(delta, speed.current === 0 || duel.defeated, blitz.walkFactor)
 
             previous = now
             if (speed.current > 0 && duel.over === false) {
-              squad.separate(drone.position, displacement, selected === 'Argus' ? 2 : 2.9)
+              squad.separate(player.position, displacement, 2)
             }
-            bounds.constrain(drone.position, displacement)
-            follow(drone.position, controller.cameraOffset)
+            bounds.constrain(player.position, displacement)
+            follow(player.position, controller.cameraOffset)
             if (speed.current > 0 && duel.defeated === false) {
               const turnSpeed = controller.turnTowardsAim(aimPoint, delta)
 
               if (touch || document.pointerLockElement === current || displacement.lengthSq() > 0) {
                 duel.start()
               }
-              squad.update(drone.position, delta)
+              squad.update(player.position, delta)
               if (duel.playerHp < playerHp) {
+                setDamageEvent(value => value + 1)
                 controller.reactToHit()
               }
-              hud.update(drone.position, squad.members, displacement.lengthSq() > 0, controller.dashTime)
-              if (audible() && drone === argus.model.scene) {
+              if (mission === '02' && (duel.active || duel.waiting)) {
+                const spawn = blitz.update(player.position, delta, duel.waiting, duel.playerHp < playerHp)
+
+                if (spawn !== undefined) {
+                  effects.current?.clear()
+                  duel.nextWave()
+                  squad.replaceScout(spawn)
+                }
+              }
+              if (attempt && kit.update(player.position, delta)) {
+                healed = true
+                setKitAvailable(false)
+              }
+              hud.update(player.position, squad.members, displacement.lengthSq() > 0, controller.dashTime)
+              squad.updateLod(camera)
+              if (stats.modules.length > 0) {
+                moduleEffects.update(delta)
+              }
+              if (audible()) {
                 turn.update(turnSpeed, delta, effectsVolume())
               }
             }
-            if (playing && speed.current > 0 && (duel.over || now >= nextSave)) {
+            if (savingSkirmish && speed.current > 0 && (duel.over || now >= nextSave)) {
               save()
             }
-            if (duel.defeated && drone.visible) {
-              drone.position.y = GROUND_Y
-              damage.destroy(drone, getRobot(selected).wreck)
+            if (duel.over && ending === undefined) {
+              const victory = duel.defeated === false
+              const mastered = victory && (mission === '03' ? !healed : mission === '02' ? blitz.mastered : duel.playerHp >= stats.maxHp * .7)
+              const performance = { seconds: Math.max(.001, elapsed), mastered }
+              const report = attempt && { id: attempt, victory, mission, performance }
+
+              if (report) {
+                career.finish(report.id, victory, performance)
+              }
+              if (duel.defeated) {
+                player.position.y = GROUND_Y
+                damage.destroy(player, argus.wreck)
+              }
               speed.current = 0
               music.current?.pause()
               stopAudio()
+              moduleEffects.clear()
+              effects.current?.clear()
+              for (const enemy of squad.members) {
+                enemy.clearEffects()
+              }
               if (document.pointerLockElement === current) {
                 document.exitPointerLock()
               }
+              ending = createBattleEnding(current, () => {
+                if (report) {
+                  setOutcome(report)
+                  setSection('story')
+                }
+                setMenu('result')
+              })
             }
-            if (speed.current > 0 || duel.defeated) {
-              damage.update(delta, drone, duel.playerHp, selected === 'Argus' ? 2.45 : 1.92, squad.members)
+            if (speed.current > 0 || ending?.active) {
+              ending?.update(delta)
+              damage.update(delta, player, duel.playerHp, 2.45, squad.members, stats.maxHp)
             }
             sun.position.add(displacement)
             sun.target.position.add(displacement)
@@ -544,22 +618,16 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
 
   return <>
     {musicUrl && <audio ref={music} loop preload="none" src={musicUrl} />}
-    <audio ref={audio} loop={robot === 'Repair Drone'} preload="auto"
-      src={robot === 'Argus' ? '/assets/nvidra-argus/steps.wav' : '/assets/nvidra-repair-drone/steps.wav'} />
-    <audio ref={torso} loop preload="auto" src="/assets/nvidra-argus/torso-turn.wav" />
-    <audio ref={dash} preload="auto" src="/assets/nvidra-argus/dash.wav" />
-    <audio ref={jump} preload="auto" src="/assets/nvidra-argus/jump.wav" />
-    <audio ref={landing} preload="auto" src="/assets/nvidra-argus/landing.wav" />
-    {AVAILABLE_ROBOTS.includes('Repair Drone') && <>
-      <audio ref={quick} preload="auto" src="/assets/nvidra-repair-drone/quick.wav" />
-      <audio ref={spin} preload="auto" src="/assets/nvidra-repair-drone/spin.wav" />
-      <audio ref={pulse} preload="auto" src="/assets/nvidra-repair-drone/pulse.wav" />
-    </>}
+    <audio ref={audio} preload="auto" src={argusSoundUrl('steps')} />
+    <audio ref={torso} loop preload="auto" src={argusSoundUrl('torso-turn')} />
+    <audio ref={dash} preload="auto" src={argusSoundUrl('dash')} />
+    <audio ref={jump} preload="auto" src={argusSoundUrl('jump')} />
+    <audio ref={landing} preload="auto" src={argusSoundUrl('landing')} />
     {status && <div className="load-status" role="status">
       {status}
       <button onClick={onLeave}>На сайт</button>
     </div>}
-    {status === '' && paused === false && defeated === false &&
+    {status === '' && paused === false && over === false &&
       <button className="open-pause" aria-label="Пауза" onClick={pause}
         onPointerDown={event => {
           // A second finger may not generate a click while the joystick is held.
@@ -570,30 +638,46 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
         }}>
         {touch ? 'Ⅱ' : 'Ⅱ　ESC'}
       </button>}
-    {status === '' && paused && <GameMenu
+    {status === '' && careerOpen && asset && <CareerMenu section={section} asset={asset} difficulty={battle.difficulty} outcome={outcome}
+      onBack={outcome ? returnToMenu : () => setSection(undefined)}
+      onStart={(difficulty, id, loadout, mission) => restart.current?.({ difficulty, count: CAMPAIGN[mission].count }, undefined, id, loadout, mission)} />}
+    {status === '' && menu === 'result' && careerOpen === false && <header className="pause-menu">
+      <strong>ASHFALL　/　СХВАТКА</strong>
+      <h2 role="status">{health.player === 0 ? 'Поражение' : 'Победа'}</h2>
+      <button className="resume" onClick={() => restart.current?.(battle)}>Начать заново</button>
+      <button onClick={() => setMenu('main')}>В главное меню</button>
+    </header>}
+    {status === '' && asset && (!robotProfile || editingRobot) && <RobotSetup asset={asset} profile={robotProfile}
+      onBack={robotProfile ? () => setEditingRobot(false) : onLeave}
+      onSelect={selected => {
+        setRobotProfile(selected)
+        setEditingRobot(false)
+      }} />}
+    {status === '' && robotProfile && !editingRobot && paused && menu !== 'result' && careerOpen === false && <GameMenu
+      robotName={robotProfile.name} onEditRobot={() => setEditingRobot(true)}
+      onCareer={menu === 'pause' ? undefined : setSection}
       onLeave={onLeave} musicAvailable={Boolean(musicUrl)} canContinue={canContinue}
-      onMainMenu={menu === 'pause' ? () => setMenu('main') : undefined}
+      onMainMenu={menu === 'pause' ? inCareer ? returnToMenu : () => setMenu('main') : undefined}
       onContinue={menu === 'start' ? () => restart.current?.(battle, saved ?? undefined) : resume}
       battle={battle} onNew={next => restart.current?.(next)} settings={settings} onSettings={changeSettings}>
-      <div role="group" aria-label="Модель робота">
-        {ROBOTS.map(name => (
-          <button key={name} disabled={Boolean(status) || defeated || AVAILABLE_ROBOTS.includes(name) === false}
-            aria-pressed={robot === name}
-            onClick={() => selectRobot.current?.(name)}>{name}</button>
-        ))}
-      </div>
-      <span>{touch ? 'Джойстик слева · Свайп для прицела · Удерживай огонь и веди пальцем для стрельбы' : CONTROLS[robot]}</span>
+      <span>{touch ? 'Джойстик слева · Свайп для прицела · Удерживай огонь и веди пальцем для стрельбы' : CONTROLS}</span>
       {soundError && <span role="alert">Не удалось воспроизвести звук</span>}
     </GameMenu>}
     {storageError && <div className="storage-error" role="alert">Не удалось сохранить данные в браузере</div>}
     <div className={touch ? 'viewport touch-mode' : 'viewport'}>
-      {document.fullscreenEnabled && <FullscreenButton />}
-      {touch && status === '' && !paused && !defeated &&
+      {document.fullscreenEnabled && (paused || over === false) && <FullscreenButton />}
+      {touch && status === '' && paused === false && over === false &&
         <TouchControls input={touch} onAction={(action, pressed) => touchAction.current?.(action, pressed)} />}
       <canvas tabIndex={0} ref={canvas} />
-      {showHud && robot === 'Argus' && <ArgusHud ammo={ammo} active={paused === false && defeated === false} />}
-      {status === '' && showHud && <DuelHud health={health} restart={() => restart.current?.(battle)} onMainMenu={() => setMenu('main')} />}
-      <div ref={overlay} className="combat-hud" aria-hidden="true" hidden={Boolean(status) || paused || defeated} />
+      {inCareer && showHud && menu === null && (objective || (kitAvailable && health.player < maxHp / 2)) &&
+        <div className="career-hint" role="status">{objective}
+          {kitAvailable && health.player < maxHp / 2 && <div>✚ Аптечка на западе · +{DUEL_MISSION.kit.hp} HP</div>}
+        </div>}
+      {inCareer && showHud && paused === false && <ModuleHud modules={modules} touch={Boolean(touch)}
+        activate={() => touchAction.current?.('module', true)} />}
+      {showHud && <ArgusHud ammo={ammo} active={paused === false && over === false} />}
+      {status === '' && showHud && <DuelHud robotName={robotProfile?.name} health={health} maxHp={maxHp} damageEvent={damageEvent} />}
+      <div ref={overlay} className="combat-hud" aria-hidden="true" hidden={Boolean(status) || paused || over} />
     </div>
   </>
 }
