@@ -47,6 +47,8 @@ export const RoomForm = ({ submit }: Props) => {
       </select></label>
     </>}
     <small>Мест для людей с учётом создателя — {capacity - count}. Ботов — {count}.</small>
+    {capacity === count + 1 && <strong>Все остальные места займут боты. Другие игроки не смогут войти.</strong>}
+    {access === 'code' && <small>Комната не появится в «Быстром бою». Передайте игрокам код приглашения.</small>}
     <button className="pvp-deploy">Создать комнату</button>
   </form>
 }

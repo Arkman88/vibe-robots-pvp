@@ -5,6 +5,7 @@ import { HULLS } from '../combat/pvp/balance'
 import { arenas } from '../maps/pvp/arenas'
 import { pvpLoadout } from '../storage/pvpLoadout'
 import { type SoundProps } from './SoundSettings'
+import { roomTicket } from '../network/roomTicket'
 import { PvpRooms, type RoomPage } from './PvpRooms'
 import { PvpArena } from './PvpArena'
 import { PvpPreview } from './PvpPreview'
@@ -15,7 +16,7 @@ type Props = SoundProps & { robotName: string, onClose: () => void }
 export const PvpHangar = ({ settings, onSettings, robotName, onClose }: Props) => {
   const [loadout] = useState(pvpLoadout.read)
   const [map, setMap] = useState(0)
-  const [page, setPage] = useState<RoomPage>()
+  const [page, setPage] = useState<RoomPage | undefined>(() => roomTicket.read() ? 'Быстрый бой' : undefined)
   const [playing, setPlaying] = useState(false)
   const arena = arenas[map]
   const { name, secondary } = HULL_WEAPONS[loadout.active]

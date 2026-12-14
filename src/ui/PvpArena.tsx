@@ -7,6 +7,7 @@ import { createHullTrial } from '../combat/pvp/createHullTrial'
 import { HULLS } from '../combat/pvp/balance'
 import { createTouchInput } from '../player/createTouchInput'
 import { TouchControls } from './TouchControls'
+import { PvpTouchAmmo } from './PvpTouchAmmo'
 import { PvpWeapons } from './PvpWeapons'
 import { type Arena } from '../maps/pvp/arenas'
 import { createArenaStage } from '../modelViewer/createArenaStage'
@@ -44,6 +45,8 @@ export const PvpArena = ({ network, testing = false, settings, onSettings, robot
 
   const team = network?.room?.members.find(member => member.id === network.id)?.team
   const ended = network === undefined && hud !== undefined && (hud.hp === 0 || hud.remaining === 0)
+  const weapons = hud && testing === false && ended === false && mode !== 'menu' &&
+    <PvpWeapons primaryName={name} hud={hud} select={slot => controls.current?.select(slot)} />
   const restart = () => {
     setMode('free')
     setHud(undefined)
@@ -119,9 +122,10 @@ export const PvpArena = ({ network, testing = false, settings, onSettings, robot
             +1 через {hud.chargeSeconds.toFixed(1)} с
           </small> : null}
         </div>
+        {touch && weapons}
       </DuelHud>
-      <ArgusHud primaryName={name} secondaryName={secondary.name} secondaryIcon={SECONDARY_ICONS[active]}
-        secondaryDelay={secondary.cooldown} ammo={hud.ammo} primary={testing} />
+      {touch === undefined && <ArgusHud primaryName={name} secondaryName={secondary.name} secondaryIcon={SECONDARY_ICONS[active]}
+        secondaryDelay={secondary.cooldown} ammo={hud.ammo} primary={testing} />}
     </>}
     {hud && <div className="pvp-loot" aria-live="polite">
       {network && hud.hp === 0 && <strong>Робот уничтожен · Ожидание итогов</strong>}
@@ -137,11 +141,12 @@ export const PvpArena = ({ network, testing = false, settings, onSettings, robot
       {hud.missingVisual && <small>Навес работает без модели</small>}
     </div>}
     {hud && mode === 'touch' && touch && <TouchControls input={touch} fireLabel={name} secondaryName={secondary.name} secondaryIcon={SECONDARY_ICONS[active]}
+      fireMeter={<PvpTouchAmmo hud={hud} />}
+      secondaryMeter={<PvpTouchAmmo hud={hud} secondaryDelay={secondary.cooldown} />}
       jump={active === 'argus'}
       dash={active === 'titan' ? 'Броня' : ability}
       onAction={(action, pressed) => controls.current?.touchAction(action, pressed)} />}
-    {hud && testing === false && ended === false && mode !== 'menu' &&
-      <PvpWeapons primaryName={name} hud={hud} select={slot => controls.current?.select(slot)} />}
+    {touch === undefined && weapons}
     {mode === 'menu' && <div className="pvp-menu" role="dialog" aria-modal="true" aria-label="Меню боя">
       <strong>Бой продолжается</strong>
       <small>Противники могут нанести урон</small>

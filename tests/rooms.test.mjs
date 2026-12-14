@@ -23,11 +23,11 @@ hooks.deregister()
 
 const rules = { type: 'create', name: 'Тест', mode: 'solo', map: 0, access: 'open', late: false, capacity: 3, bots: 0, difficulty: 1 }
 
-const lobby = async t => {
+const lobby = async (t, reserveMs) => {
   const server = createServer()
   const clients = []
 
-  attachRooms(server)
+  attachRooms(server, undefined, reserveMs)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => {
@@ -58,7 +58,7 @@ const lobby = async t => {
     socket.on('message', data => messages.push(JSON.parse(data)))
     const hello = await next(message => message.id)
 
-    return { ...hello, next, send(data) {
+    return { ...hello, next, disconnect: () => socket.terminate(), send(data) {
       socket.send(JSON.stringify({ nickname, style: 'argus', ...data }))
     } }
   }
@@ -85,7 +85,7 @@ test('Комнаты · без ботов, старт владельцем, за
   await guest.next(m => m.room?.running)
   await watcher.next(m => m.list?.length === 0)
   watcher.send({ type: 'join', code: room.code })
-  await watcher.next(m => m.error)
+  assert.match((await watcher.next(m => m.error)).error, /до старта/)
   const { frame } = await owner.next(m => m.frame)
   const x = frame.fighters[0].x
 
@@ -122,7 +122,7 @@ test('Комнаты · скрытый код, пароль, вход во вр�
 
   assert.equal(JSON.stringify(list).includes('секрет'), false)
   guest.send({ type: 'join', code, password: 'нет' })
-  await guest.next(m => m.error)
+  assert.match((await guest.next(m => m.error)).error, /пароль/)
   host.send({ type: 'start' })
   await guest.next(m => m.list?.[0]?.running)
   guest.send({ type: 'join', code, password: 'секрет' })
@@ -134,7 +134,7 @@ test('Комнаты · скрытый код, пароль, вход во вр�
 
   assert.deepEqual(extra.list, [])
   extra.send({ type: 'join', code, password: 'секрет' })
-  await extra.next(m => m.error)
+  assert.match((await extra.next(m => m.error)).error, /места заняты/)
   guest.send({ type: 'leave' })
   await guest.next(m => m.list?.[0]?.humans === 1)
   host.send({ type: 'leave' })
@@ -491,3 +491,121 @@ for (const [style, duration, recovery] of [['argus', 15, 120], ['titan', 90, 360
     assert.ok(Math.abs(actor.position.z - (style === 'argus' ? 15 : 0)) < 1e-6)
   })
 }
+
+test('Открытая дуэль видна до и после подключения, при полном составе вход закрыт', async t => {
+  const connect = await lobby(t)
+  const owner = await connect('А')
+  const watcher = await connect('Б')
+  const duel = { ...rules, mode: 'duel', capacity: 2 }
+
+  owner.send(duel)
+  const { room } = await owner.next(m => m.room)
+  const guest = await connect('В')
+
+  assert.equal((await watcher.next(m => m.list)).list[0].code, room.code)
+  assert.equal(guest.list[0].code, room.code)
+  guest.send({ type: 'join', code: room.code })
+  await guest.next(m => m.room)
+  await watcher.next(m => m.list?.length === 0)
+  guest.send({ type: 'leave' })
+  await watcher.next(m => m.list?.[0]?.code === room.code)
+  owner.send({ type: 'leave' })
+  await watcher.next(m => m.list?.length === 0)
+  watcher.send({ type: 'join', code: room.code })
+  assert.match((await watcher.next(m => m.error)).error, /не найдена/)
+  owner.send({ ...duel, bots: 1 })
+  const full = await owner.next(m => m.room?.bots === 1)
+
+  assert.deepEqual((await watcher.next(m => m.list)).list, [])
+  watcher.send({ type: 'join', code: full.room.code })
+  assert.match((await watcher.next(m => m.error)).error, /места заняты/)
+})
+
+test('Комнаты · возврат в запущенную дуэль с тем же местом после разрыва', async t => {
+  const connect = await lobby(t)
+  const owner = await connect('А')
+  const guest = await connect('Б')
+
+  owner.send({ ...rules, mode: 'duel', capacity: 2, reconnect: true })
+  const { token } = await owner.next(m => m.token)
+  const { room } = await owner.next(m => m.room)
+
+  assert.equal(JSON.stringify(room).includes(token), false)
+  guest.send({ type: 'join', code: room.code })
+  await guest.next(m => m.room)
+  owner.send({ type: 'start' })
+  await owner.next(m => m.frame)
+  owner.disconnect()
+  const offline = await guest.next(m => m.room?.members[0]?.offline)
+  const restored = await connect('А')
+
+  assert.equal(offline.room.running, true)
+  assert.equal(offline.room.owner, owner.id)
+  assert.equal(JSON.stringify(offline).includes(token), false)
+  restored.send({ type: 'resume', id: owner.id, token: 'ошибка' })
+  await restored.next(m => m.expired)
+  restored.send({ type: 'resume', id: owner.id, token })
+  assert.equal((await restored.next(m => m.id)).id, owner.id)
+  const result = await restored.next(m => m.room)
+  const { frame } = await restored.next(m => m.frame)
+
+  assert.equal(result.room.code, room.code)
+  assert.equal(result.room.members[0].offline, false)
+  assert.equal(frame.fighters[0].id, owner.id)
+  restored.send({ type: 'leave' })
+  assert.equal((await guest.next(m => m.room?.winner)).room.owner, guest.id)
+})
+
+test('Комнаты · бронь истекает и старый ключ больше не действует', async t => {
+  const connect = await lobby(t, 100)
+  const owner = await connect('А')
+  const guest = await connect('Б')
+
+  owner.send({ ...rules, reconnect: true })
+  const { token } = await owner.next(m => m.token)
+  const { room } = await owner.next(m => m.room)
+
+  guest.send({ type: 'join', code: room.code })
+  await guest.next(m => m.room)
+  owner.disconnect()
+  await guest.next(m => m.room?.owner === guest.id)
+  const late = await connect('В')
+
+  late.send({ type: 'resume', id: owner.id, token })
+  await late.next(m => m.expired)
+})
+
+test('Комнаты · повтор только по согласию обоих игроков, без смены кода', async t => {
+  const connect = await lobby(t)
+  const owner = await connect('А')
+  const opponent = await connect('Б')
+  const teammate = await connect('В')
+
+  owner.send({ ...rules, capacity: 4, mode: 'teams' })
+  const { room } = await owner.next(m => m.room)
+
+  for (const client of [opponent, teammate]) {
+    client.send({ type: 'join', code: room.code })
+    await client.next(m => m.room)
+  }
+  owner.send({ type: 'start' })
+  await teammate.next(m => m.room?.running)
+  opponent.send({ type: 'leave' })
+  await teammate.next(m => m.room?.winner)
+  await owner.next(m => m.room?.winner)
+  owner.send({ type: 'start' })
+  await owner.next(m => m.error)
+  teammate.send({ type: 'rematch' })
+  teammate.send({ type: 'rematch' })
+  const pending = await owner.next(m => m.room?.members.some(member => member.ready))
+
+  assert.equal(pending.room.running, false)
+  assert.equal(pending.room.members.filter(member => member.ready).length, 1)
+  owner.send({ type: 'rematch' })
+  const again = await teammate.next(m => m.room?.running)
+
+  assert.equal(again.room.code, room.code)
+  assert.equal(again.room.winner, '')
+  assert.equal(again.room.members.some(member => member.ready), false)
+  assert.equal(again.room.members.length, 2)
+})

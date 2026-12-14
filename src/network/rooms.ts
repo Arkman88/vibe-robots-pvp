@@ -18,7 +18,7 @@ export type Rules = {
   late: boolean
 }
 export type Listing = Rules & { code: string, humans: number, running: boolean }
-export type Member = { id: string, name: string, style: Style, bot: boolean, team: number, seat: number }
+export type Member = { id: string, name: string, style: Style, bot: boolean, team: number, seat: number, offline?: boolean, ready?: boolean }
 export type Room = Listing & { owner: string, members: Member[], winner: string }
 export type Command = {
   x: number, z: number, yaw: number, aim: number[], fire: boolean, rocket: boolean, dash: boolean, dashHeld: boolean, jump: boolean, slot: number
@@ -34,5 +34,5 @@ export type Frame = {
   slots: ReturnType<ReturnType<typeof createBattleKit>['snapshot']>, selected: number,
   guardSeconds: number, charges?: number, energy?: number, repairSeconds: number, boostSeconds: number, boosting: boolean, cooldown: number
 }
-export type Message = { id?: string, list?: Listing[], room?: Room | null, error?: string, frame?: Frame, pong?: number }
+export type Message = { token?: string, expired?: boolean, id?: string, list?: Listing[], room?: Room | null, error?: string, frame?: Frame, pong?: number }
 export type Connection = { readonly writable: boolean, id: string, frame?: Frame, room?: Room, send: (data: object) => void }

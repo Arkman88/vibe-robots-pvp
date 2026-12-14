@@ -1,9 +1,11 @@
-import { type PointerEvent, useEffect, useRef } from 'react'
+import { type PointerEvent, type ReactNode, useEffect, useRef } from 'react'
 
 import { type TouchAction, type TouchInput } from '../player/createTouchInput'
 import './touchControls.css'
 
 type TouchProps = {
+  fireMeter?: ReactNode
+  secondaryMeter?: ReactNode
   fireLabel?: string
   secondaryName?: string
   secondaryIcon?: string
@@ -20,7 +22,7 @@ const BUTTONS = [
   ['fire', 'Пулемёт', 'M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 0 .01 0M12 11v2']
 ] as const
 
-export const TouchControls = ({ input, onAction, fireLabel = 'Пулемёт', secondaryName, secondaryIcon, jump = true, dash = 'Рывок' }: TouchProps) => {
+export const TouchControls = ({ input, onAction, fireMeter, secondaryMeter, fireLabel = 'Пулемёт', secondaryName, secondaryIcon, jump = true, dash = 'Рывок' }: TouchProps) => {
   const knob = useRef<HTMLSpanElement>(null)
   const move = ({ pointerId, clientX, clientY }: PointerEvent) => {
     if (input.move(pointerId, clientX, clientY) && knob.current) {
@@ -79,6 +81,8 @@ export const TouchControls = ({ input, onAction, fireLabel = 'Пулемёт', s
         onPointerDown={event => press(event, action)}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
           strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={action === 'rocket' && secondaryIcon ? secondaryIcon : action === 'dash' && dash === 'Броня' ? 'M12 2 3 6v6q1 7 9 10 8-3 9-10V6Z' : path} /></svg>
+        {action === 'fire' && fireMeter}
+        {action === 'rocket' && secondaryMeter}
       </button>
     )}
   </div>

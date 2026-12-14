@@ -7,9 +7,9 @@ import { createMatch, TICK } from './createMatch'
 import { readRules } from './readRules'
 
 type Session = { room: Room, password: string, match?: ReturnType<typeof createMatch> }
-type Peer = { id: string, socket: WebSocket, session?: Session, alive: boolean, budget: number }
+type Peer = { token?: string, expires?: number, id: string, socket: WebSocket, session?: Session, alive: boolean, budget: number }
 
-export const attachRooms = (server: Server, origin?: string) => {
+export const attachRooms = (server: Server, origin?: string, reserveMs = 120_000) => {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 2048 })
   const sessions = new Map<string, Session>()
   const peers = new Map<string, Peer>()
@@ -18,14 +18,21 @@ export const attachRooms = (server: Server, origin?: string) => {
       socket.send(JSON.stringify(data))
     }
   }
-  const available = ({ room }: Session) => room.members.length < room.capacity && (room.running === false || room.late)
+  const entryError = ({ room: { members, capacity, running, late } }: Session) => {
+    if (members.length >= capacity) {
+      return 'Все места заняты. Боты тоже занимают места.'
+    }
+    if (running && late === false) {
+      return 'Бой уже начался. Вход разрешён только до старта.'
+    }
+  }
   const list = () => {
     const result: Listing[] = []
 
     for (const session of sessions.values()) {
       const { owner, winner, members, ...listing } = session.room
 
-      if (available(session) && listing.access !== 'code') {
+      if (entryError(session) === undefined && listing.access !== 'code') {
         result.push(listing)
       }
     }
@@ -49,6 +56,11 @@ export const attachRooms = (server: Server, origin?: string) => {
       })
     }
   }
+  const clearVotes = ({ members }: Room) => {
+    for (const member of members) {
+      member.ready = false
+    }
+  }
   const leave = (peer: Peer) => {
     const { session, id } = peer
 
@@ -56,6 +68,8 @@ export const attachRooms = (server: Server, origin?: string) => {
       const { room, match } = session
 
       peer.session = undefined
+      peer.token = undefined
+      clearVotes(room)
       room.members = room.members.filter(member => member.id !== id)
       room.humans--
       match?.remove(id)
@@ -82,17 +96,47 @@ export const attachRooms = (server: Server, origin?: string) => {
     const team = mode === 'teams' ? (red * 2 <= members.length ? 1 : 2) : seat + 1
     const member = { id, name, style, bot, seat, team }
 
+    clearVotes(room)
     members.push(member)
     match?.add(member)
     if (bot === false) {
       room.humans++
     }
   }
+  const enter = (peer: Peer, session: Session, reconnect: boolean) => {
+    peer.session = session
+    if (reconnect) {
+      peer.token = randomUUID()
+      send(peer, { token: peer.token })
+    }
+    publish(session)
+  }
   const handle = (peer: Peer, data: Record<string, unknown>) => {
     const { type, code, password, style, nickname, ping } = data
     const { id, session } = peer
 
-    if (typeof ping === 'number') {
+    if (type === 'resume' && session === undefined && typeof data.token === 'string') {
+      const previous = peers.get(String(data.id))
+      const saved = previous?.session
+
+      if (previous && saved && previous.token === data.token && (previous.expires ?? Infinity) > Date.now()) {
+        const member = saved.room.members.find(item => item.id === previous.id)
+
+        peers.delete(id)
+        peer.id = previous.id
+        peer.token = previous.token
+        peer.session = saved
+        peers.set(peer.id, peer)
+        previous.socket.terminate()
+        if (member) {
+          member.offline = false
+        }
+        send(peer, { id: peer.id, token: peer.token })
+        publish(saved)
+      } else {
+        send(peer, { expired: true, error: 'Время возврата истекло. Войдите в комнату заново.' })
+      }
+    } else if (typeof ping === 'number') {
       send(peer, { pong: ping })
     } else if (type === 'leave') {
       leave(peer)
@@ -102,10 +146,22 @@ export const attachRooms = (server: Server, origin?: string) => {
 
       if (type === 'input') {
         match?.players.find(player => player.id === id)?.input(data)
-      } else if (type === 'start' && room.owner === id && room.running === false && arena && room.members.length >= 2) {
-        session.match = createMatch(arena, room.members, room.difficulty, room.mode === 'teams' && room.capacity === 10)
-        room.running = true
-        room.winner = ''
+      } else if (room.running === false && arena && room.members.length >= 2 &&
+          ((type === 'start' && room.owner === id && room.winner === '') ||
+           (type === 'rematch' && room.winner !== ''))) {
+        const member = room.members.find(item => item.id === id)
+
+        if (type === 'rematch' && member) {
+          member.ready = true
+        }
+        if (room.members.every(item => !item.offline && (type === 'start' || item.bot || item.ready))) {
+          session.match = createMatch(arena, room.members, room.difficulty, room.mode === 'teams' && room.capacity === 10)
+          room.running = true
+          room.winner = ''
+          clearVotes(room)
+        } else if (type === 'start') {
+          send(peer, { error: 'Дождитесь возвращения игрока' })
+        }
         publish(session)
       } else {
         send(peer, { error: 'Для старта нужны минимум два участника и команда создателя' })
@@ -129,17 +185,23 @@ export const attachRooms = (server: Server, origin?: string) => {
           add(created, 'bot-' + i, 'Бот ' + (i + 1), i % 2 ? 'titan' : 'spectre', true)
         }
         sessions.set(key, created)
-        peer.session = created
-        publish(created)
+        enter(peer, created, data.reconnect === true)
       } else if (type === 'join' && typeof code === 'string') {
         const target = sessions.get(code.trim().toUpperCase())
 
-        if (target && available(target) && (target.password === '' || target.password === password)) {
-          peer.session = target
-          add(target, id, nickname.trim(), style, false)
-          publish(target)
+        if (target) {
+          const error = entryError(target)
+
+          if (error) {
+            send(peer, { error })
+          } else if (target.password && target.password !== password) {
+            send(peer, { error: 'Неверный пароль комнаты' })
+          } else {
+            add(target, id, nickname.trim(), style, false)
+            enter(peer, target, data.reconnect === true)
+          }
         } else {
-          send(peer, { error: 'Проверьте код, пароль и наличие свободных мест' })
+          send(peer, { error: 'Комната не найдена. Проверьте код и убедитесь, что создатель ещё в комнате.' })
         }
       }
     } else {
@@ -147,6 +209,14 @@ export const attachRooms = (server: Server, origin?: string) => {
     }
   }
   const timer = setInterval(() => {
+    const now = Date.now()
+
+    for (const peer of peers.values()) {
+      if (peer.expires !== undefined && peer.expires <= now) {
+        peers.delete(peer.id)
+        leave(peer)
+      }
+    }
     for (const session of sessions.values()) {
       const { match, room } = session
 
@@ -180,10 +250,10 @@ export const attachRooms = (server: Server, origin?: string) => {
   }, TICK * 1000)
   const heartbeat = setInterval(() => {
     for (const peer of peers.values()) {
-      if (peer.alive) {
+      if (peer.expires === undefined && peer.alive) {
         peer.alive = false
         peer.socket.ping()
-      } else {
+      } else if (peer.expires === undefined) {
         peer.socket.terminate()
       }
     }
@@ -213,11 +283,23 @@ export const attachRooms = (server: Server, origin?: string) => {
     })
     socket.on('error', () => socket.terminate())
     socket.on('close', () => {
-      peers.delete(id)
-      leave(peer)
+      if (peers.get(peer.id) === peer) {
+        const { session } = peer
+        const member = session?.room.members.find(item => item.id === peer.id)
+
+        if (session && member && peer.token) {
+          peer.expires = Date.now() + reserveMs
+          member.offline = true
+          member.ready = false
+          publish(session)
+        } else {
+          peers.delete(peer.id)
+          leave(peer)
+        }
+      }
     })
     socket.on('message', bytes => {
-      if (--peer.budget > 0) {
+      if (peers.get(peer.id) === peer && --peer.budget > 0) {
         try {
           const data: unknown = JSON.parse(bytes.toString())
 
