@@ -9,6 +9,20 @@ export const createTrainingTrace = (scenery: Object3D) => {
   const intersections: Intersection[] = []
   const point = new Vector3()
   const destination = new Vector3()
+  const side = new Vector3()
+  const vertical = new Vector3()
+  const aimFrom = (muzzle: Vector3, aim: Vector3, spread: number) => {
+    point.subVectors(aim, muzzle).normalize()
+    if (spread > 0) {
+      const angle = Math.random() * Math.PI * 2
+      const radius = spread * Math.sqrt(Math.random())
+
+      side.set(point.z, 0, -point.x).normalize()
+      vertical.crossVectors(point, side)
+      point.addScaledVector(side, radius * Math.cos(angle)).addScaledVector(vertical, radius * Math.sin(angle)).normalize()
+    }
+    cast.set(muzzle, point)
+  }
 
   const coverAt = (limit: number) => {
     intersections.length = 0
@@ -67,18 +81,17 @@ export const createTrainingTrace = (scenery: Object3D) => {
     visible(from: Vector3, to: Vector3) {
       return coverAtBody(from, to, from.distanceTo(to)) === undefined
     },
-    direct<T extends Target>(targets: readonly T[], body: Vector3, muzzle: Vector3, aim: Vector3, range: number = AIM_METERS) {
+    direct<T extends Target>(targets: readonly T[], body: Vector3, muzzle: Vector3, aim: Vector3, range: number = AIM_METERS, spread = 0) {
       const cover = coverAtBody(body, muzzle, body.distanceTo(muzzle))
 
       if (cover) {
         destination.copy(cover.point)
       } else {
-        point.subVectors(aim, muzzle).normalize()
-        cast.set(muzzle, point)
+        aimFrom(muzzle, aim, spread)
         return trace(targets, range)
       }
     },
-    shoot<T extends Target>(targets: readonly T[], eye: Vector3, direction: Vector3, body: Vector3, muzzle: Vector3, range: number = AIM_METERS) {
+    shoot<T extends Target>(targets: readonly T[], eye: Vector3, direction: Vector3, body: Vector3, muzzle: Vector3, range: number = AIM_METERS, spread = 0) {
       const reach = body.distanceTo(muzzle)
       const cover = reach > 0 ? coverAtBody(body, muzzle, reach) : undefined
 
@@ -87,9 +100,8 @@ export const createTrainingTrace = (scenery: Object3D) => {
       } else {
         cast.set(eye, direction)
         trace(targets, AIM_METERS + eye.distanceTo(body))
-        point.subVectors(destination, muzzle).normalize()
-        cast.set(muzzle, point)
-        return trace(targets, Math.min(range, muzzle.distanceTo(destination) + .001))
+        aimFrom(muzzle, destination, spread)
+        return trace(targets, spread > 0 ? range : Math.min(range, muzzle.distanceTo(destination) + .001))
       }
     }
   }

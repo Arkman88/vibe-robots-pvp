@@ -54,7 +54,7 @@ import '../combat/patrol/tags.css'
 import { createOutskirts } from '../maps/ashfall/createOutskirts'
 import { createAshfallBounds } from '../maps/ashfall/createAshfallBounds'
 
-const [musicUrl] = Object.values(import.meta.glob<string>('../audio/ashfall.{wav,mp3,ogg}', {
+const [musicUrl] = Object.values(import.meta.glob<string>('../audio/ashfall.ogg', {
   eager: true, query: '?url', import: 'default'
 }))
 const storage = createGameStorage(SPAWNS.length)

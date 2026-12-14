@@ -39,14 +39,14 @@ const Meter = ({ label, count, capacity, remaining, duration, icon }: MeterProps
   </div>
 }
 
-type ArgusHudProps = { ammo: ArgusAmmo, primary?: boolean }
+type ArgusHudProps = { ammo: ArgusAmmo, primary?: boolean, primaryName?: string, secondaryName?: string, secondaryDelay?: number, secondaryIcon?: string }
 
-export const ArgusHud = ({ ammo: { subscribe, getSnapshot, weapon }, primary = true }: ArgusHudProps) => {
+export const ArgusHud = ({ ammo: { subscribe, getSnapshot, weapon }, primary = true, primaryName, secondaryName = 'Ракеты', secondaryDelay = 0, secondaryIcon = ROCKET_ICON }: ArgusHudProps) => {
   const { name, magazine } = PRIMARY_WEAPONS[weapon]
   const { rounds, rockets, gunTime, rocketTime } = useSyncExternalStore(subscribe, getSnapshot)
 
   return <aside className="argus-hud" aria-label="Боезапас">
-    {primary && <Meter label={name} count={rounds} capacity={magazine} remaining={gunTime} duration={RELOAD_SECONDS} icon={GUN_ICON} />}
-    <Meter label="Ракеты" count={rockets} capacity={ROCKETS} remaining={rocketTime} duration={REFILL_SECONDS} icon={ROCKET_ICON} />
+    {primary && <Meter label={primaryName ?? name} count={rounds} capacity={magazine} remaining={gunTime} duration={RELOAD_SECONDS} icon={GUN_ICON} />}
+    <Meter label={secondaryName} count={rockets} capacity={ROCKETS} remaining={rocketTime} duration={rockets > 0 && secondaryDelay > 0 ? secondaryDelay : REFILL_SECONDS} icon={secondaryIcon} />
   </aside>
 }

@@ -1,6 +1,7 @@
 import { type Object3D, type PerspectiveCamera, type Scene, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
+import { type Connection } from '../network/rooms'
 import { type createHullTrial } from '../combat/pvp/createHullTrial'
 import { HULLS } from '../combat/pvp/balance'
 import { type Arena } from '../maps/pvp/arenas'
@@ -15,6 +16,7 @@ import { createTrainingFire, type TrainingHud } from './createTrainingFire'
 import { loadArenaRobot } from './loadArenaRobot'
 
 export type Training = {
+  network?: Connection
   trial?: ReturnType<typeof createHullTrial>
   audio: ReturnType<typeof createTrainingAudio>
   root: HTMLDivElement
@@ -22,7 +24,7 @@ export type Training = {
   styles: readonly [RackStyle, ...RackStyle[]]
   report: (hud: TrainingHud) => void
 }
-type Options = Training & {
+export type TrainingOptions = Training & {
   arena: Arena
   scene: Scene
   scenery: Object3D
@@ -33,7 +35,7 @@ type Options = Training & {
 
 export const createArenaTraining = ({
   arena, scene, camera, trial, audio, root, input, scenery, styles, report, start, failed
-}: Options) => {
+}: TrainingOptions) => {
   const loader = new GLTFLoader()
   const [active] = styles
   const robots: Awaited<ReturnType<typeof loadArenaRobot>>[] = []
@@ -60,7 +62,7 @@ export const createArenaTraining = ({
         robots.push(robot)
         scene.add(robot.scene)
       }
-      movement = createTrainingMovement(scene, arena, player, input, audio, Boolean(trial))
+      movement = createTrainingMovement(scene, arena, player, input, audio)
       start(player.scene.position)
     } else {
       for (const robot of loaded) {
@@ -84,13 +86,15 @@ export const createArenaTraining = ({
           step.setScalar(0)
           player.update(delta)
         } else if (landed) {
-          const speed = combat ? combat.pilot.stats.walkMps * combat.pilot.kit.boost.advance(delta) : HULLS[active].walkMps
+          const kit = combat?.pilot.kit
 
-          if (combat) {
-            combat.pilot.kit.select(input.takeSlot())
-          }
+          kit?.select(input.takeSlot())
+          const dashFactor = kit?.boost.dashFactor
+          const speedFactor = kit?.boost.advance(delta) ?? 1
+          const speed = (kit?.stats.walkMps ?? HULLS[active].walkMps) * speedFactor
+
           audio.turn(input.yaw - previousYaw, delta)
-          movement?.update(delta, step, camera.rotation.y, speed, input.menu)
+          movement?.update(delta, step, camera.rotation.y, speed, input.menu, active === 'spectre' ? speedFactor : dashFactor)
         } else {
           step.copy(position)
           player.update(delta)

@@ -22,6 +22,13 @@ export const createArgusTracer = (scene: Scene, sensor: Object3D, hostile: boole
   const origin = new Vector3()
   const line = new Vector3()
   let remaining = 0
+  let mode = ''
+  let thickness = width
+  let lifetime = LIFETIME
+  const segment = (start: number, end: number, radius: number) => {
+    streak.position.copy(origin).addScaledVector(line, (start + end) / 2)
+    streak.scale.set(radius, radius, line.length() * (end - start) / 2)
+  }
 
   const clear = () => {
     remaining = 0
@@ -34,7 +41,7 @@ export const createArgusTracer = (scene: Scene, sensor: Object3D, hostile: boole
 
   return {
     clear,
-    fire(destination: Vector3, source?: Vector3, effect?: { color: number, size: number, radius: number }) {
+    fire(destination: Vector3, source?: Vector3, effect?: { color: number, size: number, radius: number }, kind = '', power = 0) {
       const shot = shots[index]
       const radius = effect?.radius ?? width
 
@@ -49,7 +56,10 @@ export const createArgusTracer = (scene: Scene, sensor: Object3D, hostile: boole
         arms.localToWorld(origin.set(...ARGUS_MUZZLE))
       }
       line.subVectors(destination, origin)
-      remaining = LIFETIME
+      mode = kind
+      lifetime = kind === 'Needle' ? .22 : LIFETIME
+      remaining = lifetime
+      thickness = kind === 'Prism' ? radius * (.65 + power) : radius
       flash.position.copy(origin)
       flash.lookAt(destination)
       material.color.setHex(effect?.color ?? color)
@@ -59,20 +69,29 @@ export const createArgusTracer = (scene: Scene, sensor: Object3D, hostile: boole
         flash.scale.set(.15, .15, .34)
       }
       flash.visible = true
-      streak.position.copy(origin).addScaledVector(line, .25)
+      segment(0, kind === 'Vulcan' ? .14 : kind ? 1 : .5, thickness)
       streak.lookAt(destination)
-      streak.scale.set(radius, radius, line.length() * .25)
       streak.visible = true
+    },
+    stopBeam() {
+      if (mode === 'Prism') {
+        clear()
+      }
     },
     update(delta: number) {
       if (remaining > 0) {
         remaining -= delta
         if (remaining > 0) {
-          const fraction = remaining / LIFETIME
+          const fraction = remaining / lifetime
 
           flash.visible = fraction > .55
-          streak.position.copy(origin).addScaledVector(line, 1 - .75 * fraction)
-          streak.scale.z = line.length() * .25 * fraction
+          if (mode === 'Needle') {
+            segment(0, 1, thickness * fraction)
+          } else if (mode === 'Vulcan') {
+            segment(1 - fraction, Math.min(1, 1.14 - fraction), thickness)
+          } else if (mode === '') {
+            segment(1 - fraction, 1 - .5 * fraction, thickness)
+          }
         } else {
           clear()
         }

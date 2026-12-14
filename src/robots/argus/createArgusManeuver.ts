@@ -87,13 +87,14 @@ export const createArgusManeuver = (model: Object3D, dashSeconds = DASH_SECONDS)
         action = 'jump'
       }
     },
-    slide(direction: Vector3, yaw: number) {
+    slide(direction: Vector3, yaw: number, dashFactor = 1) {
       if (action === undefined && cooldown <= 0) {
         action = 'slide'
         axis.copy(direction)
         if (axis.lengthSq() === 0) {
           axis.set(-Math.sin(yaw), 0, -Math.cos(yaw))
         }
+        axis.multiplyScalar(dashFactor)
         elapsed = 0
         cooldown = dashSeconds
         return true

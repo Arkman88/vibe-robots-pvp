@@ -15,7 +15,6 @@ export const buildTerminal = ({ origin, part }: Builder, blocks: Block[], radius
     part(YELLOW, 0, .014, side * (halfDepth - 1), radius * 2, .02, .21)
     part(STEEL, 0, -.9, side * halfDepth, radius * 2, 1.6, .32)
     for (let i = -44; i <= 44; i += 4) {
-      part(0xf0d999, i, .012, side * 6, 2.2, .02, .17)
       part(STEEL, i, -1, side * (halfDepth + .3), .85, 2.6, .85, 'round')
       part(YELLOW, i, .32, side * (halfDepth + .3), .95, .15, .95, 'round')
     }
@@ -27,6 +26,14 @@ export const buildTerminal = ({ origin, part }: Builder, blocks: Block[], radius
     part(i % 3 ? 0x357689 : 0x6396a2, x, -2.29, z, 1 + i % 6, .04, .09 + i % 4 * .07)
   }
   for (const side of [-1, 1]) {
+    for (let i = -24; i <= 24; i += 4) {
+      part(0xf0d999, i, .016, side * 2.8, 2.2, .02, .17)
+    }
+    for (let z = -36; z <= 36; z += 4) {
+      for (const lane of [10, 23]) {
+        part(0xf0d999, side * lane, .016, z, .17, .02, 2.2)
+      }
+    }
     for (const rail of [42, 45]) {
       part(STEEL, side * rail, .025, 0, .32, .05, halfDepth * 2)
       part(0xadb2af, side * rail, .06, 0, .13, .04, halfDepth * 2)

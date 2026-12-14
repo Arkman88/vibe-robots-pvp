@@ -199,3 +199,45 @@ test('Подбор общий, отказ не расходует точку, н
     assert.ok(createSupplyPoints(arena).points.every(({ remaining }) => remaining === 0))
   }
 })
+
+test('Верфь — между штабелями и вдоль краёв остаётся не менее семи метров', () => {
+  const { blocks, radius, halfDepth } = arenas[0]
+  const stacks = blocks.map(({ x, z, angle, width, depth }) => ({
+    x, z, halfX: (angle ? depth : width) / 2, halfZ: (angle ? width : depth) / 2
+  }))
+
+  for (const [index, { x, z, halfX, halfZ }] of stacks.entries()) {
+    assert.ok(radius - Math.abs(x) - halfX >= 7)
+    assert.ok(halfDepth - Math.abs(z) - halfZ >= 7)
+    for (const other of stacks.slice(index + 1)) {
+      const gapX = Math.abs(x - other.x) - halfX - other.halfX
+      const gapZ = Math.abs(z - other.z) - halfZ - other.halfZ
+
+      assert.ok(Math.max(gapX, gapZ) >= 7, [x, z, other.x, other.z].join(' '))
+    }
+  }
+})
+
+test('Верфь — сквозное движение по продольным и поперечным проездам в обе стороны', () => {
+  const constrain = createArenaBounds(arenas[0])
+  const cross = (x, z, dx, dz) => {
+    const step = new Vector3(dx, 0, dz)
+    const position = new Vector3(x, 0, z).add(step)
+
+    constrain(position, step)
+    assert.ok(Math.abs(step.x - dx) < 1e-6 && Math.abs(step.z - dz) < 1e-6, [x, z, dx, dz].join(' '))
+  }
+
+  for (const direction of [-1, 1]) {
+    for (const offset of [-1.5, 0, 1.5]) {
+      for (const lane of [-43.5, -23, -10, 10, 23, 43.5]) {
+        cross(lane + offset, -39 * direction, 0, 78 * direction)
+      }
+      cross(-24 * direction, offset, 48 * direction, 0)
+      for (const side of [-1, 1]) {
+        cross(-44 * direction, side * 39 + offset, 88 * direction, 0)
+        cross(-24 * direction, side * 19.6 + offset, 48 * direction, 0)
+      }
+    }
+  }
+})

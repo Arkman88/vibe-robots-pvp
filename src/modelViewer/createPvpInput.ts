@@ -80,8 +80,9 @@ export const createPvpInput = (
       }
     }
   }
+  const playing = () => mode === 'captured' || mode === 'limited' || mode === 'touch'
   const select = (number: number) => {
-    if ((mode === 'touch' || mode === 'limited' || mode === 'captured') && number >= 1 && number <= 4) {
+    if (playing() && number >= 1 && number <= 4) {
       slot = number
     }
   }
@@ -95,7 +96,7 @@ export const createPvpInput = (
       } else {
         open()
       }
-    } else if (mode === 'captured' || mode === 'limited') {
+    } else if (playing()) {
       keys.add(code)
       if (code === 'Space') {
         event.preventDefault()
@@ -120,7 +121,7 @@ export const createPvpInput = (
       } else if (mode === 'captured' || mode === 'limited') {
         gun.press()
       }
-    } else if (button === 2 && (mode === 'captured' || mode === 'limited')) {
+    } else if (button === 2 && playing()) {
       actions.add('rocket')
     }
   }
@@ -155,15 +156,25 @@ export const createPvpInput = (
 
   return {
     actions, keys, gun, open, resume, select, touch,
+    get dashHeld() {
+      return keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('TouchDash')
+    },
     touchAction(action: TouchAction, pressed: boolean) {
       if (mode === 'touch') {
-        if (action === 'fire') {
+        if (action === 'dash') {
+          if (pressed) {
+            keys.add('TouchDash')
+            actions.add('dash')
+          } else {
+            keys.delete('TouchDash')
+          }
+        } else if (action === 'fire') {
           if (pressed) {
             gun.press()
           } else {
             gun.release()
           }
-        } else if (pressed && (action === 'rocket' || action === 'jump' || action === 'dash')) {
+        } else if (pressed && (action === 'rocket' || action === 'jump')) {
           actions.add(action)
         }
       }

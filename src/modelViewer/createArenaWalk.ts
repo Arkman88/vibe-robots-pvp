@@ -11,6 +11,7 @@ import { createPlayerController } from '../player/createPlayerController'
 import { createArgusManeuver } from '../robots/argus/createArgusManeuver'
 import { ROBOT_ASSETS } from '../robots/robotCatalog'
 
+import { createOnlineBattle } from './createOnlineBattle'
 import { createArenaTraining, type Training } from './createArenaTraining'
 
 type Options = {
@@ -84,9 +85,14 @@ export const createArenaWalk = ({ arena, landing, camera, canvas, scene, control
 
   if (training) {
     const { input } = training
-    const session = createArenaTraining({
-      ...training, arena, scene, camera, scenery, start, failed
-    })
+    const { network } = training
+    const room = network?.room
+    const team = room?.mode === 'teams' && room.capacity === 10 ?
+      room.members.find(member => member.id === network?.id)?.team : undefined
+    const facing = team ? (team === 1 ? Math.PI : 0) :
+      network ? Math.atan2(landing.x, landing.z) : launch.angle + Math.PI
+    const options = { ...training, arena, scene, camera, scenery, start, failed }
+    const session = training.network ? createOnlineBattle(options, training.network) : createArenaTraining(options)
 
     controls.enabled = false
     release = session.dispose
@@ -94,7 +100,7 @@ export const createArenaWalk = ({ arena, landing, camera, canvas, scene, control
       let step: Vector3 | undefined
 
       input.updateLook()
-      camera.rotation.set(-input.pitch, launch.angle + Math.PI + input.yaw, 0, 'YXZ')
+      camera.rotation.set(-input.pitch, facing + input.yaw, 0, 'YXZ')
       step = session.update(delta)
       if (step) {
         target.add(step)

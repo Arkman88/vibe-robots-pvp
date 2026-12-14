@@ -13,46 +13,50 @@ import { createAbilityEffects } from './createAbilityEffects'
 import { type createPvpInput } from './createPvpInput'
 
 export const createTrainingMovement = (
-  scene: Scene, arena: Arena, player: TrainingRobot, { actions, keys, touch }: ReturnType<typeof createPvpInput>,
-  { playEffect }: ReturnType<typeof createTrainingAudio>, testing = false
+  scene: Scene, arena: Arena, player: TrainingRobot, input: ReturnType<typeof createPvpInput>,
+  { playEffect }: ReturnType<typeof createTrainingAudio>
 ) => {
+  const { actions, keys, touch } = input
   const { style, scene: model, metersPerCycle } = player
   const { position } = model
   const { walkMps } = HULLS[style]
   const constrain = createArenaBounds(arena)
   const movement = createArgusMovement(walkMps)
-  const maneuver = style === 'argus' ? createArgusManeuver(model) : undefined
+  const maneuver = style === 'argus' ? createArgusManeuver(model, 0) : undefined
   const motion = maneuver && createArgusMotionEffects(scene, model)
-  const ability = style === 'titan' || (testing && style === 'spectre') ? createHullAbility(style) : undefined
-  const effects = ability && createAbilityEffects(scene, player, ability)
+  const ability = createHullAbility(style)
+  const effects = style === 'argus' ? undefined : createAbilityEffects(scene, player, ability)
   const direction = new Vector3()
   let phase = 0
 
   return {
     ability,
     get cooldown() {
-      return maneuver?.dashTime ?? 0
+      return ability.charges === 0 ? ability.cooldown : 0
     },
-    update(delta: number, step: Vector3, yaw: number, speed: number, menu: boolean) {
+    update(delta: number, step: Vector3, yaw: number, speed: number, menu: boolean, dashFactor = 1) {
+      const pressed = actions.delete('dash')
+
       maneuver?.restore()
       direction.set((touch?.x ?? 0) + Number(keys.has('KeyD')) - Number(keys.has('KeyA')), 0,
         Number(keys.has('KeyS')) - Number(keys.has('KeyW')) - (touch?.forward ?? 0)).normalize().applyAxisAngle(model.up, yaw)
       if (actions.delete('jump')) {
         maneuver?.jump()
       }
-      if (actions.delete('dash') && (maneuver?.slide(direction, yaw) || ability?.activate(direction, yaw))) {
-        playEffect(ability?.guarding ? 'guard' : 'dash')
+      if (ability.control(direction, yaw, pressed && maneuver?.active !== true, input.dashHeld)) {
+        maneuver?.slide(direction, yaw, dashFactor)
+        playEffect(ability.guarding ? 'guard' : 'dash')
         movement.reset()
       }
       if (menu) {
         movement.reset()
       }
-      const sliding = maneuver?.sliding ?? ability?.sliding ?? false
+      const sliding = maneuver?.sliding ?? ability.sliding
 
       if (sliding === false) {
-        movement.advance(direction, delta, step, speed / walkMps * (ability?.mobility ?? 1))
+        movement.advance(direction, delta, step, speed / walkMps * ability.mobility)
       }
-      ability?.advance(delta, step)
+      ability.advance(delta, step, dashFactor)
       maneuver?.advance(delta, step)
       position.add(step)
       constrain(position, step)

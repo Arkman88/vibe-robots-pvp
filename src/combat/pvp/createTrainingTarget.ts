@@ -21,16 +21,19 @@ export const createTrainingTarget = (stats: ReturnType<typeof getPvpStats>) => {
     get health() {
       return Math.max(0, Math.ceil(remaining - 1e-8))
     },
+    get repairSeconds() {
+      return remaining > 0 && remaining < hp ? Math.max(0, Math.ceil(delay - quiet - 1e-8)) : 0
+    },
     heal(delta: number) {
       quiet += delta
       if (remaining > 0 && quiet > delay) {
         remaining = Math.min(hp, remaining + Math.min(delta, quiet - delay) * hpPerSecond)
       }
     },
-    hit(damage: number = PRIMARY_WEAPONS.Bullet.damage, factor = 1) {
+    hit(damage: number = PRIMARY_WEAPONS.Bullet.damage, factor = 1, penetration = 0) {
       if (remaining > 0) {
         quiet = 0
-        remaining -= damage * factor * (1 - stats.reduction)
+        remaining -= damage * factor * (1 - stats.reduction * (1 - penetration))
         if (remaining < 1e-8) {
           remaining = 0
           return true

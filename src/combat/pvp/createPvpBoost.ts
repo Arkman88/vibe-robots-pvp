@@ -15,6 +15,9 @@ export const createPvpBoost = ({ boostSlot, cooldownFactor }: ReturnType<typeof 
     get seconds() {
       return Math.ceil(remaining > recovery ? remaining - recovery : remaining)
     },
+    get dashFactor() {
+      return remaining > recovery ? 1 + bonus : 1
+    },
     get active() {
       return remaining > recovery
     },

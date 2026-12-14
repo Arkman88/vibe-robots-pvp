@@ -60,12 +60,10 @@ export const createArgusAmmo = () => {
       }
       return false
     },
-    launch() {
-      if (rockets > 0) {
+    launch(recovery = 0) {
+      if (rockets > 0 && refill === 0) {
         rockets--
-        if (rockets === 0) {
-          refill = REFILL_SECONDS
-        }
+        refill = rockets === 0 ? REFILL_SECONDS : recovery
         publish()
         return true
       }
@@ -87,7 +85,9 @@ export const createArgusAmmo = () => {
           refill -= delta
           if (refill < 1e-8) {
             refill = 0
-            rockets = ROCKETS
+            if (rockets === 0) {
+              rockets = ROCKETS
+            }
           }
         }
         publish()

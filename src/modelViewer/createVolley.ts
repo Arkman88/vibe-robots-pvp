@@ -40,18 +40,30 @@ export const createVolley = (
     }
     throw new Error('Нет дорожки отдачи ' + recoilTracks[index])
   })
-  const steps = order.map(index => {
-    const style = sequence[index]
+  const barrels = sequence.map((style, index) => {
     const action = actions[index]
 
-    if (style && action) {
+    if (action) {
       return { index, action, ...styles[style] }
     }
     throw new Error('Неизвестная точка выстрела ' + index)
   })
+  const steps = order.map(index => barrels[index])
   let cursor = 0
+  let barrel = 0
 
   return {
+    primary() {
+      const shot = barrels[pattern === 'spectre' ? barrel + 1 : 0]
+
+      if (pattern === 'spectre') {
+        barrel = 1 - barrel
+      }
+      return shot
+    },
+    secondary() {
+      return barrels[pattern === 'spectre' ? 0 : 1]
+    },
     next() {
       const step = steps[cursor]
 
@@ -60,6 +72,7 @@ export const createVolley = (
     },
     reset() {
       cursor = 0
+      barrel = 0
       for (const action of actions) {
         action.stop()
       }

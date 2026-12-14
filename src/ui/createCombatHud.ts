@@ -5,6 +5,7 @@ import { type createCombatFeedback } from '../combat/createCombatFeedback'
 import './combatHud.css'
 
 type HudTarget = {
+  teamColor?: string
   maxHp?: number
   armor?: number
   maxArmor?: number
@@ -75,7 +76,7 @@ export const createCombatHud = (
         dash.classList.toggle('charging', tenths > 0)
       }
       camera.updateMatrixWorld()
-      for (const { id, hp, maxHp = ENEMY_MAX_HP, armor = 0, maxArmor = 0, name, height, model: { position } } of enemies) {
+      for (const { id, teamColor, hp, maxHp = ENEMY_MAX_HP, armor = 0, maxArmor = 0, name, height, model: { position } } of enemies) {
         const target = targets[id]
         const strength = incoming[id] ?? 0
 
@@ -101,6 +102,9 @@ export const createCombatHud = (
             bar.style.left = (50 + point.x * 50) + '%'
             bar.style.top = (50 - point.y * 50) + '%'
             if (target.hp !== hp || target.armor !== armor) {
+              if (teamColor) {
+                bar.dataset.team = teamColor
+              }
               target.hp = hp
               target.armor = armor
               bar.textContent = name.toUpperCase() + ' 0' + (id + 1) + '   ' + hp

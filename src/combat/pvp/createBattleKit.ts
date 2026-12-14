@@ -1,3 +1,4 @@
+import { HULL_WEAPONS } from './hullWeapons'
 import { HULLS } from './balance'
 import { createModuleGun } from './createModuleGun'
 import { createPvpBoost } from './createPvpBoost'
@@ -19,7 +20,7 @@ export const createBattleKit = (style: keyof typeof HULLS) => {
   let version = 0
 
   return {
-    stats,
+    stats, primary: HULL_WEAPONS[style],
     get selected() {
       return selected
     },

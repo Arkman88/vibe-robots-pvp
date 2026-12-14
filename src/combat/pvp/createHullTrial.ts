@@ -1,16 +1,7 @@
-import { PRIMARY_WEAPONS } from '../../robots/argus/weapons/primaryWeapons'
-import { HULLS } from './balance'
+import { HULL_WEAPONS } from './hullWeapons'
 
-const { Bullet } = PRIMARY_WEAPONS
-
-export const TRIAL_WEAPONS = {
-  argus: { damage: Bullet.damage, rate: 1 / Bullet.interval, ability: 'Рывок' },
-  spectre: { damage: 3, rate: 15, ability: 'Скольжение' },
-  titan: { damage: 7, rate: 5, ability: 'Укрепление' }
-} as const
-
-export const createHullTrial = (style: keyof typeof HULLS) => {
-  const weapon = TRIAL_WEAPONS[style]
+export const createHullTrial = (style: keyof typeof HULL_WEAPONS) => {
+  const weapon = HULL_WEAPONS[style]
   let shots = 0
   let hits = 0
   let damage = 0

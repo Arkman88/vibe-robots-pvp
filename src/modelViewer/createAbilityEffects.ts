@@ -5,7 +5,7 @@ import { createImpactParticles } from '../effects/createImpactParticles'
 import { type TrainingRobot } from './createTrainingFighter'
 
 export const createAbilityEffects = (
-  scene: Scene, { style, scene: model, bounds }: TrainingRobot, ability: ReturnType<typeof createHullAbility>
+  scene: Scene, { style, scene: model, bounds }: TrainingRobot, ability: Pick<ReturnType<typeof createHullAbility>, 'guarding'>
 ) => {
   const dust = style === 'spectre' ? createImpactParticles(scene, 96) : undefined
   const shield = style === 'titan' ? new Mesh(new IcosahedronGeometry(1, 1),

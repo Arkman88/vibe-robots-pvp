@@ -72,7 +72,7 @@
 .pvp-arena canvas { width: 100%; height: 100%; touch-action: none; }
 .pvp-arena .pvp-bar { position: absolute; top: 2%; left: 3%; padding: 0; border: 0; }
 .pvp-arena output { position: absolute; bottom: 11%; left: 50%; transform: translateX(-50%); text-align: center; background: #10171dde; padding: 6px; pointer-events: none; }
-.pvp-arena .combat-hud:not([data-hull="argus"]) .combat-dash { display: none; }
+.pvp-arena .combat-dash { display: none; }
 .pvp-menu {
   position: absolute;
   inset: 0;
@@ -102,3 +102,28 @@
 }
 .pvp-result button { color: var(--signal); padding-inline: 16px; }
 .pvp-loot { position: absolute; top: 16%; left: 3%; background: #10171dde; padding: 10px; pointer-events: none; line-height: 1.65; }
+
+.pvp-hangar.room-screen { grid-template-columns: 100%; grid-template-rows: auto minmax(0, 1fr); }
+.room-screen .pvp-panel { width: min(100%, 850px); margin-inline: auto; }
+.room-screen h2, .room-row { overflow-wrap: anywhere; }
+.room-form { display: grid; gap: 14px; width: min(100%, 490px); margin: auto; }
+.room-form label { display: flex; gap: 12px; align-items: center; }
+.room-form input:not([type=checkbox]), .room-form select {
+  margin-left: auto;
+  width: 60%;
+  padding: 9px;
+  font: inherit;
+  border: 1px solid #42535d;
+  border-radius: 4px;
+  background: #15212b;
+  color: white;
+}
+.room-screen input { accent-color: var(--signal); }
+.room-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #15212b; padding: 14px; }
+.room-row button { color: var(--signal); padding-inline: 20px; }
+.room-code { color: var(--signal); letter-spacing: .1em; user-select: all; }
+.pvp-hangar [data-team="1"] { color: #ff8077; }
+.pvp-hangar [data-team="2"] { color: #77bcff; }
+.pvp-hangar .combat-bar[data-team="2"] {
+  background: linear-gradient(90deg, #53adff var(--hp), #244468 var(--hp)) bottom / 100% 4px no-repeat, #081729dd;
+}

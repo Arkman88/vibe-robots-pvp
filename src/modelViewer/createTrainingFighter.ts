@@ -18,6 +18,7 @@ export const createTrainingFighter = (robot: TrainingRobot) => {
   const sockets = model && 'shots' in model ? model.shots.map(({ node, offset }) => ({
     mount: scene.getObjectByName(node), offset: new Vector3(...offset)
   })) : []
+  const volley = robot.trialVolley()
   const mounts = previewSlots.map(([name]) => scene.getObjectByName(name))
   const body = new Vector3()
   const muzzle = new Vector3()
@@ -58,10 +59,31 @@ export const createTrainingFighter = (robot: TrainingRobot) => {
       get health() {
         return state.health
       },
-      hit(attacker: ReturnType<typeof createBattleKit>, rocket = false, damage?: number, factor = 1) {
-        const amount = rocket ? ROCKET_DAMAGE : attacker.weapon?.damage ?? damage
+      primaryShot() {
+        const shot = kit.weapon ? undefined : volley?.primary()
 
-        if (state.hit(amount, factor)) {
+        this.locate(shot?.index)
+        shot?.action.reset().play()
+        return shot
+      },
+      secondaryOrigin(recoil = true) {
+        const shot = volley?.secondary()
+        const socket = sockets[shot?.index ?? 0]
+
+        if (recoil) {
+          shot?.action.reset().play()
+        }
+        if (socket?.mount) {
+          socket.mount.localToWorld(muzzle.copy(socket.offset))
+        } else {
+          muzzle.copy(body)
+        }
+        return muzzle
+      },
+      hit(attacker: ReturnType<typeof createBattleKit>, rocket = false, damage?: number, factor = 1) {
+        const amount = rocket ? damage ?? ROCKET_DAMAGE : attacker.weapon?.damage ?? damage ?? attacker.primary.damage
+
+        if (state.hit(amount, factor, rocket ? 0 : attacker.weapon?.penetration)) {
           robot.destroy()
           return true
         }
@@ -69,11 +91,15 @@ export const createTrainingFighter = (robot: TrainingRobot) => {
       },
       locate(socketIndex = index) {
         const socket = sockets[socketIndex]
-        const mount = mounts[kit.selected - 2]
+        const slot = kit.selected - 2
+        const mount = mounts[slot]
+        const { weapon } = kit
 
-        robot.fire(kit.weapon?.id)
+        robot.fire(weapon?.id)
         if (mount) {
-          mount.localToWorld(muzzle.set(0, 1, .8))
+          if (robot.muzzle(slot, muzzle, weapon?.sequence ?? 0) === undefined) {
+            mount.localToWorld(muzzle.set(0, 1, .8))
+          }
         } else if (socket?.mount) {
           socket.mount.localToWorld(muzzle.copy(socket.offset))
           index = (index + 1) % sockets.length

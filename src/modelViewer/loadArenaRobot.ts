@@ -70,7 +70,7 @@ export const loadArenaRobot = async (
         await rack.select(equipment)
         scene.rotation.y = landing?.launch.angle ?? 0
         return {
-          scene, dispose, bounds, style, metersPerCycle: robot.metersPerCycle, equip: rack.select,
+          scene, dispose, bounds, style, metersPerCycle: robot.metersPerCycle, equip: rack.select, muzzle: rack.muzzle,
           trialVolley() {
             const attack = animations.find(({ name }) => name === 'Attack')
 

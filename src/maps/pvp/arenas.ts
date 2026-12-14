@@ -15,23 +15,26 @@ const labHeight = 7
 const polarStarts: Landing[] = []
 const dockStarts: Landing[] = []
 
-for (const [x, z, turned, layers] of [
-  [-30, -30, 1, 2], [30, -30, 1, 2], [-40, -19, 0, 2], [40, -19, 0, 2],
-  [-30, 30, 1, 2], [30, 30, 1, 2], [-40, 19, 0, 2], [40, 19, 0, 2],
-  [0, 24, 0, 2], [-18, 14, 1, 3], [18, -14, 1, 3], [-18, -13, 0, 1],
-  [16, 10, 0, 2], [0, -24, 0, 2], [-5, -3, 1, 2], [5, 3, 1, 1],
-  [-33, 0, 0, 3], [33, 0, 0, 2], [17, 26, 0, 1], [-17, -27, 0, 2]
-] as const) {
+const addCargo = (x: number, z: number, angle: number, layers: number, pad = false) => {
   const height = layers * 2.9
-  const end = Math.sign(z)
 
-  cargo.push({ x, z, width: 12.2, depth: 5, height, angle: turned * Math.PI / 2 })
-  if (Math.abs(z) === 19 || z === 24) {
+  cargo.push({ x, z, width: 12.2, depth: 5, height, angle })
+  if (pad) {
     dockStarts.push({
-      x, z: end * (x === 0 ? 33 : 30),
-      launch: { x, z, y: height + .3, angle: end > 0 ? 0 : Math.PI }
+      x, z: Math.sign(z) * (x === 0 ? 33 : 30),
+      launch: { x, z, y: height + .3, angle: z > 0 ? 0 : Math.PI }
     })
   }
+}
+
+for (const side of [-1, 1]) {
+  for (const lane of [-1, 1]) {
+    addCargo(lane * 33, side * 19, 0, 2, true)
+    addCargo(lane * 16, side * 29.5, Math.PI / 2, 2)
+    addCargo(lane * 16, side * 9.8, Math.PI / 2, lane === side ? 3 : 1)
+  }
+  addCargo(side * 33, 0, 0, 2)
+  addCargo(0, side * 26, 0, 2, side > 0)
 }
 
 for (let sector = 0; sector < 5; sector++) {

@@ -17,9 +17,9 @@ const ICONS = {
   Empty: 'M6 12h12'
 }
 
-type Props = { hud: TrainingHud, select: (slot: number) => void }
+type Props = { primaryName: string, hud: TrainingHud, select: (slot: number) => void }
 
-export const PvpWeapons = ({ hud: { slots, selected, boostSeconds, boosting, ammo }, select }: Props) => {
+export const PvpWeapons = ({ primaryName, hud: { slots, selected, hp, maxHp, repairSeconds, boostSeconds, boosting, ammo }, select }: Props) => {
   const { rounds, gunTime } = useSyncExternalStore(ammo.subscribe, ammo.getSnapshot)
   const primary = { rounds, capacity: MAGAZINE, remaining: gunTime, cooldown: RELOAD_SECONDS, charge: 0 }
 
@@ -27,18 +27,28 @@ export const PvpWeapons = ({ hud: { slots, selected, boostSeconds, boosting, amm
     {[1, 2, 3, 4].map(number => {
       const item = slots[number - 2]
       const id = number === 1 ? 'Bullet' : item?.id ?? 'Empty'
-      const name = number === 1 ? 'Пулемёт' : previewModules.find(([key]) => key === id)?.[1] ?? 'Пусто'
+      const name = number === 1 ? primaryName : previewModules.find(([key]) => key === id)?.[1] ?? 'Пусто'
       const meter = number === 1 ? primary : item?.ammo
       const boost = id === 'Boost'
       const seconds = meter?.remaining ?? (boost ? boostSeconds : 0)
       const duration = meter?.cooldown ?? (boosting ? MODULES.Boost.duration : MODULES.Boost.cooldown)
       const progress = seconds > 0 ? seconds / duration : meter?.charge ?? 0
-      const label = seconds > 0 ? (boosting && boost ? '↑ ' : '') + seconds.toFixed(1) + ' с' :
-        meter ? (meter.charge > 0 ? Math.round(meter.charge * 100) + '%' : meter.rounds + '/' + meter.capacity) :
-          boost ? 'Пуск' : item ? 'Пассив.' : '—'
+      let label = '—'
+
+      if (meter) {
+        label = seconds > 0 ? seconds.toFixed(1) + ' с' : meter.charge > 0 ?
+          Math.round(meter.charge * 100) + '%' : meter.rounds + '/' + meter.capacity
+      } else if (boost) {
+        label = boosting ? '+' + MODULES.Boost.bonus * 100 + '% ' + seconds + 'с' : seconds > 0 ? seconds + ' с' : 'Пуск'
+      } else if (id === 'Bastion') {
+        label = '−' + MODULES.Bastion.reduction * 100 + '% урона'
+      } else if (id === 'Regenerator' && hp > 0) {
+        label = hp === maxHp ? 'HP макс.' : repairSeconds > 0 ? 'Через ' + repairSeconds + ' с' :
+          '+' + MODULES.Regenerator.hpPerSecond + ' HP/с'
+      }
 
       return <button key={number} disabled={!meter && !boost} aria-pressed={meter ? number === selected : undefined}
-        className={boost && boosting ? 'boosting' : ''}
+        className={boost && boosting ? 'boosting' : id === 'Bastion' || id === 'Regenerator' ? 'passive' : ''}
         onPointerDown={({ button }) => {
           if (button === 0) {
             select(number)

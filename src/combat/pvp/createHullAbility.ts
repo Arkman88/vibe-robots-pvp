@@ -1,20 +1,30 @@
-import { MathUtils, Vector3 } from 'three'
+import { Vector3 } from 'three'
 
 import { HULLS } from './balance'
 
-const SLIDE_SECONDS = .3
 const GUARD_SECONDS = 3
 const GUARD_RECHARGE = 9
+export const MAX_CHARGES = 3
 
-export const createHullAbility = (style: 'spectre' | 'titan') => {
-  const { dashMeters, dashSeconds } = HULLS[style]
+export const createHullAbility = (style: keyof typeof HULLS) => {
+  const { dashMeters, dashSeconds, slideSeconds } = HULLS.spectre
+  const recovery = style === 'titan' ? GUARD_SECONDS + GUARD_RECHARGE : HULLS.argus.dashSeconds
+  const readyAt: number[] = []
+  let elapsed = 0
   const axis = new Vector3()
   let active = 0
   let cooldown = 0
+  let held = false
 
   return {
     get cooldown() {
-      return cooldown
+      return readyAt[0] === undefined ? cooldown : readyAt[0] - elapsed
+    },
+    get charges() {
+      return style === 'spectre' ? undefined : MAX_CHARGES - readyAt.length
+    },
+    get energy() {
+      return style === 'spectre' ? Math.floor(100 * (1 - cooldown / dashSeconds) + 1e-9) : undefined
     },
     get active() {
       return active
@@ -26,38 +36,48 @@ export const createHullAbility = (style: 'spectre' | 'titan') => {
       return this.guarding ? .5 : 1
     },
     get guarding() {
-      return style === 'titan' && active > 0
+      return active > 0
     },
     get sliding() {
-      return style === 'spectre' && active > 0
+      return held && cooldown < dashSeconds
     },
-    activate(direction: Vector3, yaw: number) {
-      if (cooldown === 0) {
-        if (style === 'spectre') {
+    control(direction: Vector3, yaw: number, pressed: boolean, dashHeld: boolean) {
+      if (style === 'spectre') {
+        const started = held === false && dashHeld && cooldown < dashSeconds
+
+        held = dashHeld
+        if (this.sliding) {
           axis.copy(direction).normalize()
           if (axis.lengthSq() === 0) {
             axis.set(-Math.sin(yaw), 0, -Math.cos(yaw))
           }
-          active = SLIDE_SECONDS
-          cooldown = dashSeconds
-        } else {
+        }
+        return started
+      }
+      if (pressed && active === 0 && readyAt.length < MAX_CHARGES) {
+        readyAt.push(elapsed + recovery)
+        if (style === 'titan') {
           active = GUARD_SECONDS
-          cooldown = GUARD_RECHARGE
         }
         return true
       }
       return false
     },
-    advance(delta: number, step: Vector3) {
-      const next = active <= delta + 1e-9 ? 0 : active - delta
-
-      if (this.sliding) {
-        const fraction = MathUtils.smoothstep(active, 0, SLIDE_SECONDS) - MathUtils.smoothstep(next, 0, SLIDE_SECONDS)
-
-        step.copy(axis).multiplyScalar(dashMeters * fraction)
+    advance(delta: number, step: Vector3, dashFactor: number) {
+      elapsed += delta
+      while (readyAt[0] !== undefined && readyAt[0] <= elapsed + 1e-9) {
+        readyAt.shift()
       }
-      active = next
-      cooldown = cooldown <= delta + 1e-9 ? 0 : cooldown - delta
+      if (this.sliding) {
+        const fraction = Math.min(delta / slideSeconds, 1 - cooldown / dashSeconds)
+        const next = cooldown + fraction * dashSeconds
+
+        step.copy(axis).multiplyScalar(dashMeters * fraction * dashFactor)
+        cooldown = next >= dashSeconds - 1e-9 ? dashSeconds : next
+      } else if (held === false) {
+        cooldown = cooldown <= delta + 1e-9 ? 0 : cooldown - delta
+      }
+      active = active <= delta + 1e-9 ? 0 : active - delta
     }
   }
 }

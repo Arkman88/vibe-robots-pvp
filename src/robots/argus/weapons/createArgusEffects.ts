@@ -5,7 +5,7 @@ import { ROBOT_ASSETS, type Robot } from '../../robotCatalog'
 import { argusSoundUrl } from '../../../audio/argusSoundUrl'
 import { type Attack, type Duel } from '../../../combat/createDuel'
 import { type ArgusAmmo, ROCKETS } from './createArgusAmmo'
-import { PRIMARY_WEAPONS } from './primaryWeapons'
+import { PRIMARY_WEAPONS, ROCKET_SPEED, TRAIL_SPACING } from './primaryWeapons'
 import { createArgusTracer } from './createArgusTracer'
 import { setRocketSocket } from './setRocketSocket'
 import { createArgusRocket } from './createArgusRocket'
@@ -15,8 +15,6 @@ const HALF_VOLUME_METERS = 8
 const RELOAD_VOLUME = .5
 const ARMOR_HIT_VOLUME = .5
 const IMPACT_VOLUME = .7
-const FLIGHT_SPEED = 32
-const TRAIL_SPACING = .32
 
 type Shield = {
   intersect: (ray: Ray, point: Vector3) => boolean
@@ -148,7 +146,7 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
         return true
       }
       if ('id' in target) {
-        target.incomingRocket?.(launchPoint.distanceTo(destination) / FLIGHT_SPEED)
+        target.incomingRocket?.(launchPoint.distanceTo(destination) / ROCKET_SPEED)
       }
       // Contact sets the launch direction. Only scenery or maximum range ends a missed shot.
       ray.origin.copy(launchPoint)
@@ -248,7 +246,7 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
 
       if (mesh.visible) {
         const remaining = mesh.position.distanceTo(destination)
-        const travel = Math.min(remaining, FLIGHT_SPEED * delta)
+        const travel = Math.min(remaining, ROCKET_SPEED * delta)
         const direct = duel.over ? undefined : closestTarget(flight.set(mesh.position, direction), travel + .001)
 
         while (shot.trailDistance < travel) {

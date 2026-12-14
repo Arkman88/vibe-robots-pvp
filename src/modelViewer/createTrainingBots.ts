@@ -130,13 +130,23 @@ export const createTrainingBots = (
           if (visible === false || burst <= 1e-9) {
             gun.cancel()
           }
-          if (gun.update(delta, kit)) {
-            fighter.locate()
-            if (trace.direct(blockers, body, muzzle, aim, kit.weapon?.range) === pilot) {
-              hitPlayer(trace.destination, kit, index)
+          const fired = gun.update(delta, kit)
+          const { weapon } = kit
+
+          if (fired || weapon?.beam) {
+            const shot = fighter.primaryShot()
+            const hit = trace.direct(blockers, body, muzzle, aim, weapon?.range, weapon?.spread)
+
+            weapon?.contact(hit, fired)
+            tracer.fire(trace.destination, muzzle, weapon?.effect ?? shot, weapon?.id, weapon?.power)
+            if (fired) {
+              if (hit === pilot) {
+                hitPlayer(trace.destination, kit, index)
+              }
+              audio?.burst(index + 1, muzzle.distanceTo(pilot.body), weapon?.id)
             }
-            audio?.burst(index + 1, muzzle.distanceTo(pilot.body))
-            tracer.fire(trace.destination, muzzle, kit.weapon?.effect)
+          } else {
+            tracer.stopBeam()
           }
         }
       },

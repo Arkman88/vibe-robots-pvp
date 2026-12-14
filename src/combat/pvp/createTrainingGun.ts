@@ -2,7 +2,7 @@ import { createArgusAmmo } from '../../robots/argus/weapons/createArgusAmmo'
 import { PRIMARY_WEAPONS } from '../../robots/argus/weapons/primaryWeapons'
 import { type createBattleKit } from './createBattleKit'
 
-export const createTrainingGun = (interval: number = PRIMARY_WEAPONS.Bullet.interval) => {
+export const createTrainingGun = (interval?: number) => {
   const ammo = createArgusAmmo()
   let cooldown = 0
   let held = false
@@ -10,6 +10,12 @@ export const createTrainingGun = (interval: number = PRIMARY_WEAPONS.Bullet.inte
 
   return {
     ammo,
+    takeTrigger() {
+      const requested = held || pending
+
+      pending = false
+      return requested
+    },
     press() {
       held = true
       pending = true
@@ -37,7 +43,7 @@ export const createTrainingGun = (interval: number = PRIMARY_WEAPONS.Bullet.inte
       if (cooldown <= 1e-9) {
         pending = false
         if (requested && ammo.fire()) {
-          cooldown += interval
+          cooldown += kit ? 1 / kit.primary.rate : interval ?? PRIMARY_WEAPONS.Bullet.interval
           return true
         }
         cooldown = 0

@@ -37,6 +37,9 @@ const { createTrainingMovement } = await import('../src/modelViewer/createTraini
 const { createTrainingRockets } = await import('../src/modelViewer/createTrainingRockets.ts')
 const { createTrainingAudio } = await import('../src/modelViewer/createTrainingAudio.ts')
 
+const { createOnlineMotion } = await import('../src/modelViewer/createOnlineMotion.ts')
+const { createOnlineRockets } = await import('../src/modelViewer/createOnlineRockets.ts')
+
 hooks.deregister()
 for (const model of previewModels.filter(({ shots }) => shots)) {
   test(model.name + ' completes preview cycle and releases effects', async () => {
@@ -816,7 +819,7 @@ test('Огонь по центру камеры из трёх моделей с 
         combat.update(1 / 60)
       }
       assert.equal(hud.remaining, 0, active)
-      assert.equal(hud.ammo.getSnapshot().rounds, 0)
+      assert.equal(hud.ammo.getSnapshot().rounds, { argus: 0, titan: 35, spectre: 33 }[active])
       assert.equal(opponent.scene.visible, false)
       combat.dispose()
     }
@@ -936,7 +939,7 @@ test('PvP · прыжок и рывок Argus, откат и приземлен�
   const step = new Vector3()
   const advance = (count, menu = false) => {
     for (let i = 0; i < count; i++) {
-      movement.update(.01, step, 0, 3.5, menu)
+      movement.update(.01, step, 0, 4.55, menu)
     }
   }
 
@@ -947,16 +950,28 @@ test('PvP · прыжок и рывок Argus, откат и приземлен�
   actions.add('dash')
   advance(50)
   actions.add('dash')
-  advance(60)
-  assert.ok(Math.abs(player.scene.position.z + 5) < .001)
+  advance(50)
+  actions.add('dash')
+  advance(50)
+  actions.add('dash')
+  advance(10)
+  assert.ok(Math.abs(player.scene.position.z + 15) < .001)
+  assert.equal(movement.ability.charges, 0)
   assert.ok(movement.cooldown > 2)
-  assert.deepEqual(effects, ['jump', 'landing', 'dash'])
+  assert.deepEqual(effects, ['jump', 'landing', 'dash', 'dash', 'dash'])
+  advance(240)
+  assert.equal(movement.ability.charges, 1)
+  assert.equal(movement.cooldown, 0)
+  advance(50)
+  assert.equal(movement.ability.charges, 2)
+  advance(50)
+  assert.equal(movement.ability.charges, 3)
   movement.dispose()
   player.dispose()
   assert.equal(scene.children.length, 0)
 })
 
-test('PvP · ракеты с трёх корпусов, задержка попадания, стена, звук и восстановление боекомплекта', async t => {
+test('PvP · ПКМ трёх корпусов, задержка попадания, стена, звук и восстановление боекомплекта', async t => {
   const original = globalThis.Audio
   const played = []
   const loader = { loadAsync: loadDebrisAsset }
@@ -1005,18 +1020,22 @@ test('PvP · ракеты с трёх корпусов, задержка поп�
     rockets.launch()
     advance(.1)
     assert.equal(target.health, initial)
-    advance(.9)
-    assert.equal(target.health, initial - 22, style)
-    assert.ok(played.some(url => url.endsWith('missile-launch.ogg')))
+    advance(1.3)
+    const dealt = { argus: 22, spectre: 30, titan: 48 }[style]
+    const sound = { argus: 'missile-launch.ogg', spectre: 'Needle.ogg', titan: 'shot.ogg' }[style]
+
+    assert.equal(target.health, initial - dealt, style)
+    assert.ok(played.some(url => url.endsWith(sound)))
     assert.ok(played.some(url => url.endsWith('missile-impact.ogg')))
     wall.position.z = 10
     scenery.add(wall)
     scenery.updateMatrixWorld()
     for (let i = 0; i < 5; i++) {
+      advance(1.2)
       rockets.launch()
     }
     advance(3)
-    assert.equal(target.health, initial - 22)
+    assert.equal(target.health, initial - dealt)
     assert.equal(gun.ammo.getSnapshot().rocketTime, 2)
     advance(2)
     assert.equal(gun.ammo.getSnapshot().rockets, 6)
@@ -1077,12 +1096,12 @@ for (const style of ['spectre', 'titan', 'argus']) {
     const arena = { radius: 50, halfDepth: 50, blocks: [] }
     const trial = createHullTrial(style)
     const gun = createTrainingGun(1 / trial.weapon.rate)
-    const input = { keys: new Set(['KeyW']), actions: new Set() }
-    const movement = createTrainingMovement(scene, arena, player, input, { playEffect() {} }, true)
+    const input = { keys: new Set(['KeyW']), actions: new Set(), dashHeld: false }
+    const movement = createTrainingMovement(scene, arena, player, input, { playEffect() {} })
     const step = new Vector3()
     const dt = 1 / 60
     const offset = new Vector3(0, 6, -8)
-    const speed = { spectre: 4.2, titan: 2.8, argus: 3.5 }[style]
+    const speed = { spectre: 5.46, titan: 3.64, argus: 4.55 }[style]
 
     scene.add(player.scene, opponent.scene)
     opponent.scene.position.z = 32
@@ -1108,6 +1127,7 @@ for (const style of ['spectre', 'titan', 'argus']) {
 
     assert.ok(Math.abs(walked - speed * 1.825) < .001)
     input.actions.add('dash')
+    input.dashHeld = true
     gun.press()
     for (let i = 0; i < 60; i++) {
       advance()
@@ -1118,13 +1138,14 @@ for (const style of ['spectre', 'titan', 'argus']) {
     combat.hitPlayer(combat.pilot.body, enemy.kit)
     assert.equal(initial - combat.pilot.health, style === 'titan' ? 2 : 4)
     if (style === 'spectre') {
-      assert.ok(distance >= 6)
+      assert.ok(Math.abs(distance - 20) < 1e-6)
     }
     if (style === 'titan') {
-      assert.ok(distance < 1.4)
+      assert.ok(Math.abs(distance - speed * .5 * .825) < .001)
     }
     t.diagnostic(style + ' · 2 с ходьбы ' + walked.toFixed(2) + ' м · 1 с с Shift ' + distance.toFixed(2) + ' м · ' + trial.summary())
     input.keys.clear()
+    input.dashHeld = false
     let frames = 60
 
     for (; frames < 3660 && combat.playing(); frames++) {
@@ -1155,8 +1176,8 @@ for (const arena of arenas) {
       const trial = createHullTrial(style)
       const camera = new PerspectiveCamera()
       const gun = createTrainingGun(1 / trial.weapon.rate)
-      const input = { keys: new Set(['KeyW']), actions: new Set() }
-      const movement = createTrainingMovement(scene, arena, player, input, { playEffect() {} }, true)
+      const input = { keys: new Set(['KeyW']), actions: new Set(), dashHeld: false }
+      const movement = createTrainingMovement(scene, arena, player, input, { playEffect() {} })
       const step = new Vector3()
       const offset = new Vector3()
       const dt = .05
@@ -1180,6 +1201,7 @@ for (const arena of arenas) {
             yaw = Math.atan2(offset.x, offset.z)
             if (activated === false && offset.length() < 25) {
               input.actions.add('dash')
+              input.dashHeld = true
               activated = true
             }
           }
@@ -1241,7 +1263,7 @@ test('Titan в обычном PvP · броня на Shift уменьшает в
   const attack = () => combat.hitPlayer(step, targets[0].kit)
   const advance = count => {
     for (let i = 0; i < count; i++) {
-      movement.update(.05, step, 0, 2.8, false)
+      movement.update(.05, step, 0, 3.64, false)
     }
   }
 
@@ -1256,12 +1278,21 @@ test('Titan в обычном PvP · броня на Shift уменьшает в
   actions.add('dash')
   advance(1)
   attack()
+  attack()
   assert.equal(pilot.health, 1250 - 6)
-  assert.deepEqual(sounds, ['guard'])
-  advance(119)
+  assert.equal(movement.ability.charges, 1)
+  actions.add('dash')
+  advance(59)
+  assert.equal(movement.ability.charges, 1)
+  actions.add('dash')
+  advance(60)
   actions.add('dash')
   advance(1)
-  assert.deepEqual(sounds, ['guard', 'guard'])
+  assert.equal(movement.ability.charges, 0)
+  assert.equal(movement.ability.guarding, false)
+  assert.deepEqual(sounds, ['guard', 'guard', 'guard'])
+  advance(59)
+  assert.equal(movement.ability.charges, 1)
   movement.dispose()
   combat.dispose()
   player.dispose()
@@ -1343,7 +1374,7 @@ test('PvP · очередь Spectre следует темпу корпуса, Ti
     '/assets/titan/shot.ogg', '/assets/nvidra-argus/machine-gun.ogg'
   ])
   assert.equal(played[0].playbackRate, 15 / 11)
-  assert.equal(played[1].playbackRate, 10 / 11)
+  assert.equal(played[1].playbackRate, 15 / 11)
   assert.equal(played[2].loop, false)
   assert.notEqual(played[2], played[3])
   audio.update(.25)
@@ -1403,4 +1434,184 @@ test('PvP · выбранный навес заменяет ЛКМ, ракета
   player.dispose()
   opponent.dispose()
   assert.equal(scene.children.length, 0)
+})
+
+test('PvP · звук навеса сохраняет цикл, учитывает расстояние и выключается при смене', t => {
+  const tracks = []
+  const original = globalThis.Audio
+
+  globalThis.Audio = class {
+    constructor(url) {
+      this.url = url
+    }
+    async play() {
+      tracks.push(this)
+    }
+    pause() {
+      this.paused = true
+    }
+  }
+  t.after(() => {
+    if (original) {
+      globalThis.Audio = original
+    } else {
+      delete globalThis.Audio
+    }
+  })
+  const audio = createTrainingAudio({ sound: true, effectsVolume: 1 }, ['argus', 'argus'])
+
+  audio.burst(0, 0, 'Vulcan')
+  audio.update(.1)
+  audio.burst(0, 0, 'Vulcan')
+  audio.burst(1, 8, 'Prism')
+  audio.burst(0, 0, 'Needle')
+  assert.deepEqual(tracks.map(track => track.url.split('/').pop()), ['Vulcan.ogg', 'Prism.ogg', 'Needle.ogg'])
+  assert.deepEqual(tracks.map(track => track.loop), [true, true, false])
+  assert.ok(tracks[0].paused)
+  assert.ok(tracks[1].volume < tracks[0].volume)
+  audio.update(.2)
+  assert.ok(tracks[1].paused)
+  audio.dispose()
+  assert.ok(tracks.every(track => track.paused))
+})
+
+test('PvP · луч следует за линзой между импульсами, Игла ослабляет только Бастион', async () => {
+  const scene = new Scene()
+  const loader = { loadAsync: loadDebrisAsset }
+  const player = await loadArenaRobot(loader, scene, undefined, 'argus', [], true)
+  const opponent = await loadArenaRobot(loader, scene, undefined, 'titan', [], true)
+  const camera = new PerspectiveCamera()
+  const gun = createTrainingGun()
+  const combat = createTrainingFire({ scene, scenery: new Group(), camera, gun, player, opponents: [opponent], report() {} })
+  const { pilot, targets: [enemy] } = combat
+  const lensPoint = () => player.scene.getObjectByName('Lens').localToWorld(new Vector3(0, 0, .078))
+
+  scene.add(player.scene, opponent.scene)
+  pilot.kit.collect('weapon', () => .5)
+  pilot.kit.collect('weapon', () => .99)
+  enemy.kit.collect('support', () => 0)
+  await player.equip(pilot.kit.slots)
+  opponent.scene.position.z = 20
+  enemy.sync()
+  camera.position.set(0, 6, -8)
+  camera.lookAt(enemy.body)
+  pilot.kit.select(2)
+  gun.press()
+  combat.update(.01)
+  assert.ok(pilot.muzzle.distanceTo(lensPoint()) < 1e-6)
+  const before = enemy.health
+
+  player.scene.position.x += .5
+  player.update(.05)
+  pilot.sync()
+  combat.update(.05)
+  assert.ok(pilot.muzzle.distanceTo(lensPoint()) < 1e-6)
+  assert.equal(enemy.health, before)
+  pilot.kit.select(3)
+  for (let i = 0; i < 10; i++) {
+    combat.update(.1)
+  }
+  assert.ok(Math.abs(before - enemy.health - 130 * .925) < 1)
+  combat.rocketHit(0)
+  assert.ok(Math.abs(before - enemy.health - 130 * .925 - 22 * .85) < 1)
+  combat.dispose()
+  player.dispose()
+  opponent.dispose()
+  assert.equal(scene.children.length, 0)
+})
+
+test('Комнаты · движение трёх моделей, звук способности и освобождение эффектов', async () => {
+  const scene = new Scene()
+  const listener = new Vector3()
+  const loader = { loadAsync: loadDebrisAsset }
+
+  for (const style of ['argus', 'spectre', 'titan']) {
+    const robot = await loadArenaRobot(loader, scene, undefined, style, [], true)
+    const sounds = []
+    const motion = createOnlineMotion(scene, robot, { playEffect: name => sounds.push(name) }, 0)
+    const state = { x: 0, y: 0, z: 0, hp: 100, yaw: 0, jumping: false, sliding: false, guarding: false }
+    const duration = 1 / 60
+
+    scene.add(robot.scene)
+    motion.update(duration, state, listener)
+    state.guarding = style === 'titan'
+    state.sliding = !state.guarding
+    for (let i = 0; i < 10; i++) {
+      if (state.sliding) {
+        state.z += .15
+      }
+      motion.update(duration, state, listener)
+    }
+    assert.deepEqual(sounds, [style === 'titan' ? 'guard' : 'dash'])
+    if (style === 'argus') {
+      const jets = robot.scene.getObjectByName('Chest').children.filter(child => child.geometry?.type === 'ConeGeometry')
+
+      assert.equal(jets.filter(jet => jet.visible).length, 2)
+    }
+    if (style === 'spectre') {
+      assert.ok(scene.children.some(child => child.isInstancedMesh && child.count > 0))
+    }
+    if (style === 'titan') {
+      assert.ok(robot.scene.children.some(child => child.material?.wireframe && child.visible))
+    }
+    motion.dispose()
+    robot.dispose()
+    assert.equal(scene.children.length, 0)
+  }
+})
+
+test('Комнаты · ракета оставляет след, звуки пуска и попадания играют однократно', () => {
+  const scene = new Scene()
+  const sounds = []
+  const rockets = createOnlineRockets(scene, { playEffect: name => sounds.push(name) })
+  const listener = new Vector3()
+  const shot = { id: 1, style: 'argus', position: [0, 3, 0], direction: [0, 0, 1] }
+
+  for (let i = 0; i < 6; i++) {
+    shot.position[2] = i * .5
+    rockets.update(1 / 60, [shot], listener)
+  }
+  assert.ok(scene.children.some(child => child.isInstancedMesh && child.count > 0))
+  rockets.update(1 / 60, [], listener)
+  rockets.update(1 / 60, [], listener)
+  assert.deepEqual(sounds, ['launch', 'impact'])
+  rockets.dispose()
+  assert.equal(scene.children.length, 0)
+})
+
+test('Тренировка · Spectre расходует энергию только пока удерживается Shift', async () => {
+  const scene = new Scene()
+  const player = await loadArenaRobot({ loadAsync: loadDebrisAsset }, scene, undefined, 'spectre', [], true)
+  const arena = { radius: 100, halfDepth: 50, blocks: [] }
+  const input = { actions: new Set(), keys: new Set(), dashHeld: true }
+  const movement = createTrainingMovement(scene, arena, player, input, { playEffect() {} })
+  const step = new Vector3()
+  const advance = (frames, factor = 1) => {
+    for (let i = 0; i < frames; i++) {
+      movement.update(1 / 60, step, 0, 5.46, false, factor)
+    }
+  }
+
+  advance(90)
+  assert.ok(Math.abs(player.scene.position.z + 30) < 1e-6)
+  assert.equal(movement.ability.energy, 50)
+  input.dashHeld = false
+  advance(96)
+  assert.equal(movement.ability.energy, 70)
+  assert.ok(Math.abs(player.scene.position.z + 30) < 1e-6)
+  input.dashHeld = true
+  input.keys.add('KeyD')
+  advance(126, 1.3)
+  assert.ok(Math.abs(player.scene.position.x - 54.6) < 1e-6)
+  input.keys.clear()
+  advance(30)
+  assert.equal(movement.ability.energy, 0)
+  assert.equal(movement.ability.sliding, false)
+  input.dashHeld = false
+  advance(479)
+  assert.equal(movement.ability.energy, 99)
+  advance(1)
+  assert.equal(movement.ability.energy, 100)
+  movement.dispose()
+  player.dispose()
 })

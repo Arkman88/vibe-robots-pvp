@@ -49,7 +49,8 @@ export const createMountedModule = (
   })
   socket.add(frame)
   return {
-    update(delta: number, working: boolean, destructionTime?: number) {
+    muzzle: effects?.muzzle,
+    update(delta: number, working: boolean, destructionTime?: number, preview = true) {
       const clip = working ? active : idle
 
       if (destructionTime !== undefined) {
@@ -81,7 +82,7 @@ export const createMountedModule = (
           current = clip.name
         }
         mixer.update(delta)
-        if (working) {
+        if (working && preview) {
           effects?.update(delta)
         } else {
           effects?.reset()

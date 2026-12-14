@@ -1,4 +1,4 @@
-import { type Object3D } from 'three'
+import { type Object3D, type Vector3 } from 'three'
 import { type GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 import { canEquipModule } from './canEquipModule'
@@ -13,6 +13,9 @@ export const createPreviewRack = (robot: Object3D, style: RackStyle, loader: Pic
     let request = 0
 
     return {
+      muzzle(target: Vector3, index: number) {
+        return installed?.muzzle?.(target, index)
+      },
       async select(id: string) {
         if (socket && selected !== id) {
           const ticket = ++request
@@ -40,7 +43,7 @@ export const createPreviewRack = (robot: Object3D, style: RackStyle, loader: Pic
         }
       },
       update(delta: number, working: boolean | string, destructionTime?: number) {
-        installed?.update(delta, working === true || working === selected, destructionTime)
+        installed?.update(delta, working === true || working === selected, destructionTime, working === true)
       },
       dispose() {
         request++
@@ -50,6 +53,9 @@ export const createPreviewRack = (robot: Object3D, style: RackStyle, loader: Pic
   })
 
   return {
+    muzzle(slot: number, target: Vector3, index: number) {
+      return slots[slot]?.muzzle(target, index)
+    },
     async select(ids: readonly string[]) {
       if (ids.every((id, index) => canEquipModule(ids, index, id))) {
         await Promise.all(slots.map((slot, index) => slot.select(ids[index] ?? '')))

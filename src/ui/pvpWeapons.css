@@ -24,14 +24,47 @@
 .pvp-weapons b { position: absolute; top: 3px; left: 5px; font-size: 10px; }
 .pvp-weapons svg { width: 30px; }
 .pvp-arena .pvp-weapons small { color: inherit; font-size: 11px; }
-.pvp-weapons button.boosting { color: #60eaff; border-color: currentColor; }
-.pvp-arena:has(.pvp-weapons) .combat-dash { bottom: 106px; }
+.pvp-arena .pvp-weapons button.passive { color: #abe4bb; opacity: 1; }
+.pvp-arena .pvp-weapons button.boosting { color: #60eaff; border-color: currentColor; }
 .pvp-arena .pvp-bar { z-index: 2; }
 .pvp-arena .pvp-menu { z-index: 3; }
+.pvp-ability {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #d9edf42b;
+  color: #d9edf4;
+  font-size: 12px;
+  letter-spacing: .04em;
+}
+.pvp-ability-title { display: flex; align-items: center; gap: 7px; text-transform: uppercase; }
+.pvp-ability-title kbd {
+  padding: 1px 4px;
+  border: 1px solid #d9edf480;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 10px;
+}
+.pvp-ability-title strong { margin-left: auto; color: #60eaff; }
+.duel-health .pvp-ability small { display: block; margin-top: 4px; color: #ffca62; letter-spacing: normal; }
+.pvp-charges { display: flex; gap: 4px; }
+.pvp-charges i { flex: 1; background: #254659; }
+.pvp-charges .ready { background: #60eaff; }
+.duel-health .pvp-ability progress, .pvp-charges {
+  height: 6px;
+  margin-top: 5px;
+  accent-color: #60eaff;
+}
 .pvp-arena .pvp-loot:empty { display: none; }
 .pvp-arena.touch-mode .pvp-bar { left: var(--edge-left); top: var(--top); }
 .pvp-arena.touch-mode .pvp-bar button { min-height: 44px; }
-.pvp-arena.touch-mode .duel-health { left: calc(var(--edge-left) + 66px); bottom: auto; }
+.pvp-arena.touch-mode .duel-health {
+  left: var(--edge-left);
+  top: auto;
+  bottom: calc(var(--floor) + 2.3 * var(--unit) + 8px);
+  width: clamp(154px, 22cqw, 210px);
+}
+.touch-mode .pvp-ability { font-size: 10px; margin-bottom: 4px; padding-bottom: 4px; }
+.touch-mode .pvp-ability small { font-size: 9px; }
 .pvp-arena.touch-mode .argus-hud {
   right: var(--edge-right);
   left: auto;
@@ -44,11 +77,10 @@
 .touch-mode .pvp-weapons button { width: clamp(46px, 8cqw, 72px); }
 .touch-mode .pvp-weapons span { display: none; }
 .touch-mode .pvp-weapons svg { width: 26px; }
-.touch-mode.pvp-arena .combat-dash { bottom: calc(var(--floor) + 64px); }
 .touch-mode.pvp-arena .pvp-loot { top: calc(var(--top) + 54px); font-size: 10px; padding: 4px; }
 @container (max-width: 720px) {
   .pvp-arena:not(.touch-mode) .argus-hud { width: auto; top: 60px; bottom: auto; }
-  .pvp-arena:not(.touch-mode) .duel-health { width: auto; top: 60px; bottom: auto; }
+  .pvp-arena:not(.touch-mode) .duel-health { width: 205px; bottom: 106px; }
   .pvp-arena.touch-mode .combat-compass { display: none; }
   .pvp-arena.touch-mode .enemy-count { top: var(--top); }
 }

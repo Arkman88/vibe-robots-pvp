@@ -13,12 +13,16 @@ import { createTrainingFighter, type TrainingRobot } from './createTrainingFight
 
 export type TrainingHud = {
   summary?: string
-  ability?: string
+  energy?: number
+  charges?: number
+  chargeSeconds?: number
+  guardSeconds?: number
   damageEvent: number
   enemies: number[]
   ammo: ReturnType<typeof createTrainingGun>['ammo']
   slots: ReturnType<ReturnType<typeof createBattleKit>['snapshot']>
   selected: number
+  repairSeconds: number
   boostSeconds: number
   boosting: boolean
   missingVisual: boolean
@@ -46,7 +50,6 @@ export const createTrainingFire = ({
   const trace = createTrainingTrace(scenery)
   const particles = createImpactParticles(scene)
   const tracer = createArgusTracer(scene, player.scene, false)
-  const volley = trial && player.trialVolley()
   const pilot = createTrainingFighter(player)
   const { kit } = pilot
   const targets = opponents.map(createTrainingFighter)
@@ -63,13 +66,12 @@ export const createTrainingFire = ({
   let publishedSlots = 0
   let version = 0
   let selected = 1
+  let repairSeconds = 0
   let boostSeconds = 0
   let boosting = false
   const playing = () => remaining > 0 && pilot.health > 0
   const publish = () => {
     const { health, missingVisual, kit: { slots } } = pilot
-    const status = ability && ability.active > 0 ? '· действует ' + ability.active.toFixed(1) + ' с' :
-      ability && ability.cooldown > 0 ? '· откат ' + ability.cooldown.toFixed(1) + ' с' : '· готово'
 
     pending = false
     publishedHp = health
@@ -77,20 +79,21 @@ export const createTrainingFire = ({
     publishedSlots = slots.length
     version = kit.version
     selected = kit.selected
+    repairSeconds = pilot.state.repairSeconds
     boostSeconds = kit.boost.seconds
     boosting = kit.boost.active
-    report({ ammo, summary: trial?.summary(), ability: ability && status,
-      damageEvent, enemies: targets.map(enemy => enemy.health), hp: health, maxHp: pilot.stats.hp, remaining, selected, boostSeconds, boosting, slots: kit.snapshot(), missingVisual })
+    report({ ammo, energy: ability?.energy, summary: trial?.summary(),
+      charges: ability?.charges, chargeSeconds: ability?.cooldown, guardSeconds: ability?.active,
+      damageEvent, enemies: targets.map(enemy => enemy.health), hp: health, maxHp: pilot.stats.hp, remaining, selected, repairSeconds, boostSeconds, boosting, slots: kit.snapshot(), missingVisual })
   }
-  const aim = (index?: number) => {
-    pilot.locate(index)
+  const aim = () => {
     camera.getWorldDirection(direction)
-    return trace.shoot(targets, camera.position, direction, pilot.body, pilot.muzzle, kit.weapon?.range)
+    return trace.shoot(targets, camera.position, direction, pilot.body, pilot.muzzle, kit.weapon?.range, kit.weapon?.spread)
   }
-  const damage = (hit: typeof pilot, rocket: boolean) => {
+  const damage = (hit: typeof pilot, rocket: boolean, amount?: number) => {
     const id = targets.indexOf(hit)
     const previous = hit.health
-    const destroyed = hit.hit(kit, rocket, trial?.weapon.damage)
+    const destroyed = hit.hit(kit, rocket, amount)
 
     trial?.record(previous - hit.health)
     pending = Boolean(trial)
@@ -100,16 +103,22 @@ export const createTrainingFire = ({
     }
     return destroyed
   }
-  const shoot = () => {
-    const shot = volley?.next()
-    const hit = aim(shot?.index)
+  const shoot = (fired: boolean) => {
+    const { weapon } = kit
+    const shot = pilot.primaryShot()
+    const hit = aim()
 
-    shot?.action.reset().play()
-    tracer.fire(trace.destination, pilot.muzzle, kit.weapon?.effect ?? shot)
+    weapon?.contact(hit, fired)
+    tracer.fire(trace.destination, pilot.muzzle, weapon?.effect ?? shot, weapon?.id, weapon?.power)
+    if (fired) {
+      registerShot(hit)
+    }
+  }
+  const registerShot = (hit?: typeof pilot) => {
     trial?.shot(Boolean(hit))
     pending = Boolean(trial)
     feedback.shot(false)
-    audio?.burst(0, 0)
+    audio?.burst(0, 0, kit.weapon?.id)
     if (hit) {
       const destroyed = damage(hit, false)
 
@@ -133,11 +142,11 @@ export const createTrainingFire = ({
 
   return {
     pilot, targets, playing, feedback, audio, trial,
-    rocketHit(id: number) {
+    rocketHit(id: number, amount?: number) {
       const hit = targets[id]
 
       if (playing() && hit && hit.health > 0) {
-        if (damage(hit, true)) {
+        if (damage(hit, true, amount)) {
           publish()
         }
       }
@@ -157,12 +166,17 @@ export const createTrainingFire = ({
       }
     },
     update(delta: number) {
+      const fired = playing() && gun.update(delta, kit)
+
       feedback.update(delta)
       audio?.update(delta)
       tracer.update(delta)
       particles.update(delta)
-      if (playing() && gun.update(delta, kit)) {
-        shoot()
+
+      if (fired || (playing() && kit.weapon?.beam)) {
+        shoot(fired)
+      } else {
+        tracer.stopBeam()
       }
       if ((trial || ability) && playing()) {
         const charging = (ability?.cooldown ?? 0) > 0
@@ -176,13 +190,12 @@ export const createTrainingFire = ({
         }
       }
       if (kit.version !== version || kit.selected !== selected || kit.boost.seconds !== boostSeconds ||
-          kit.boost.active !== boosting || pilot.health !== publishedHp || kit.slots.length !== publishedSlots ||
+          pilot.state.repairSeconds !== repairSeconds || kit.boost.active !== boosting || pilot.health !== publishedHp || kit.slots.length !== publishedSlots ||
           pilot.missingVisual !== publishedMissing) {
         publish()
       }
     },
     dispose() {
-      volley?.reset()
       unsubscribe()
       particles.dispose()
       tracer.dispose()

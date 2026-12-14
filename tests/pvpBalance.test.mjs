@@ -36,9 +36,9 @@ test('Смена комплекта снимает бонусы, пустое к
   const absent = createPvpBoost(base)
 
   assert.equal(heavy.reduction, .15)
-  assert.equal(heavy.walkMps, 2.52)
+  assert.ok(Math.abs(heavy.walkMps - 3.276) < 1e-8)
   assert.equal(heavy.dashSeconds, 4.25)
-  assert.equal(base.walkMps, 2.8)
+  assert.equal(base.walkMps, 3.64)
   assert.equal(base.reduction, 0)
   absent.activate(0)
   assert.equal(absent.advance(.1), 1)
@@ -60,7 +60,7 @@ for (const hz of [30, 60, 120]) {
       boost.activate(2)
       movement.advance(direction, delta, step, boost.advance(delta))
     }
-    assert.ok(Math.abs(step.x * hz - 4.914) < 1e-8)
+    assert.ok(Math.abs(step.x * hz - 6.3882) < 1e-8)
     assert.equal(boost.active, false)
     for (let i = 0; i < 8.5 * hz; i++) {
       boost.activate(2)
@@ -242,4 +242,42 @@ test('PvP · броня расходуется первой, регенерац�
   assert.equal(target.health, target.hull + target.armor)
   target.hit(target.health)
   assert.deepEqual([target.hull, target.armor], [0, 0])
+})
+
+test('PvP · Вулкан стабилизируется в очереди, Призма теряет усиление при смене цели', () => {
+  const kit = createBattleKit('argus')
+  const first = {}
+  const second = {}
+
+  kit.collect('weapon', () => 0)
+  kit.collect('weapon', () => 0)
+  kit.select(2)
+  kit.updateWeapons(.1, true)
+  const initial = kit.weapon.spread
+
+  assert.ok(initial > 0)
+  for (let i = 0; i < 10; i++) {
+    kit.updateWeapons(.1, true)
+  }
+  assert.equal(kit.weapon.spread, 0)
+  kit.updateWeapons(.1, false)
+  kit.updateWeapons(.1, true)
+  assert.equal(kit.weapon.spread, initial)
+  kit.select(3)
+  kit.updateWeapons(.1, true)
+  kit.weapon.contact(first, true)
+  const base = kit.weapon.damage
+
+  kit.updateWeapons(.1, true)
+  kit.weapon.contact(first, true)
+  assert.ok(kit.weapon.damage > base)
+  kit.updateWeapons(.1, true)
+  kit.weapon.contact(second, true)
+  assert.equal(kit.weapon.damage, base)
+  assert.equal(kit.updateWeapons(.05, true), false)
+  assert.equal(kit.weapon.beam, true)
+  kit.weapon.contact(undefined, false)
+  assert.equal(kit.weapon.power, 0)
+  kit.updateWeapons(.05, false)
+  assert.equal(kit.weapon.beam, false)
 })

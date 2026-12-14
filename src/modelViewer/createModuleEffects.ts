@@ -193,6 +193,11 @@ export const createModuleEffects = (id: string, scene: Object3D, group: Object3D
     }
 
     return {
+      muzzle(target: Vector3, index: number) {
+        inverse.identity()
+        locate(index)
+        return target.copy(origin)
+      },
       update(delta: number) {
         if (fx.root.parent === null) {
           group.add(fx.root)

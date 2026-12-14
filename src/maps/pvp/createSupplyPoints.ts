@@ -26,10 +26,10 @@ export const createSupplyPoints = (arena: Arena) => {
     for (const side of [-1, 1]) {
       add('weapon', -40, 39 * side)
       add('support', 40, 39 * side)
-      add('support', -30, 20 * side)
-      add('weapon', 30, 19 * side)
+      add('support', -23, 19 * side)
+      add('weapon', 23, 19 * side)
       add('weapon', 0, 14 * side)
-      add('support', 12 * side, 0)
+      add('support', 10 * side, 0)
     }
   }
 
