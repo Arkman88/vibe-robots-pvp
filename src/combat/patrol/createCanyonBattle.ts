@@ -14,6 +14,8 @@ import { CANYON_SQUADS, ROLES } from './canyonSquads'
 type Bounds = ReturnType<typeof createAshfallBounds>
 const location = (x: number, z: number) => new Vector3(x, GROUND_Y + canyonHeight(z), z)
 const POINTS = [APPROACH[0], APPROACH[1], APPROACH[2]] as const
+const BARRIER_OFFSET = 9
+const PLAYER_RADIUS = 1
 const PATROL_PACE = .25
 const GUARDS = [1, 3, 4]
 
@@ -71,6 +73,11 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, difficulty 
       }
     }
   }
+  const barrierZ = () => {
+    const point = POINTS[stage]
+
+    return point && point.z + BARRIER_OFFSET
+  }
   const finished = () => stage === POINTS.length && boss?.hp === 0
   const resetPosition = (unit: typeof targets[number]) => {
     unit.hammer?.reset()
@@ -124,15 +131,18 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, difficulty 
     get hp() { return hp },
     get supplied() { return supplied },
     get objective() { return POINTS[stage] },
+    get barrierZ() { return barrierZ() },
     get checkpoint() { return POINTS[stage - 1] },
     get progress() { return capture },
     get guards() { return groups[GUARDS[stage] ?? 5] },
     enemyHp(id: number) { return targets[id]?.hp ?? 0 },
     separate(position: Vector3, displacement: Vector3) {
+      const wall = barrierZ()
+
       for (const unit of targets) {
         if (unit.hp > 0 && unit.deployed && unit.ready) {
           const gap = offset.subVectors(position, unit.position).setY(0).length()
-          const minimum = 1 + unit.size.x / 2
+          const minimum = PLAYER_RADIUS + unit.size.x / 2
 
           if (gap > 0 && gap < minimum) {
             offset.multiplyScalar((minimum - gap) / gap)
@@ -140,6 +150,10 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, difficulty 
             displacement.add(offset)
           }
         }
+      }
+      if (wall !== undefined && position.z > wall - PLAYER_RADIUS) {
+        displacement.z += wall - PLAYER_RADIUS - position.z
+        position.z = wall - PLAYER_RADIUS
       }
     },
     hitEnemy(attack: Attack, id: number) {

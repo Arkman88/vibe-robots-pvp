@@ -108,7 +108,6 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
   }
   const paused = menu !== null
   const showHud = over === false && (menu === null || menu === 'pause')
-  const canContinue = menu === 'start' ? saved !== null : menu === 'pause' || (health.player > 0 && health.enemies.some(hp => hp > 0))
   const [storageError, setStorageError] = useState(false)
   const [settings, setSettings] = useState(storage.settings)
   const preferences = useRef(settings)
@@ -789,7 +788,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
       <button className="resume" onClick={() => restart.current?.({ ...battle, difficulty: settings.difficulty })}>Начать заново</button>
       <button onClick={() => setMenu('main')}>В главное меню</button>
     </header>}
-    {status === '' && assets && (!robotProfile || editingRobot) && <RobotSetup roster={assets.roster} profile={robotProfile} synced={synced}
+    {status === '' && assets && (!robotProfile || editingRobot) && <RobotSetup profile={robotProfile} synced={synced}
       onBack={robotProfile ? () => setEditingRobot(false) : onLeave}
       onSelect={(selected, saved) => {
         select(selected, saved)
@@ -798,10 +797,10 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
     {status === '' && robotProfile && !editingRobot && paused && menu !== 'checkpoint' && menu !== 'result' && careerOpen === false && <GameMenu
       missionTitle={activeMission && CAMPAIGN[activeMission].title} robotName={robotProfile.name} onEditRobot={() => setEditingRobot(true)}
       onCareer={menu === 'pause' ? undefined : () => setCareerOpen(true)}
-      onLeave={onLeave} musicAvailable={Boolean(musicUrl)} canContinue={canContinue}
+      onLeave={onLeave} musicAvailable={Boolean(musicUrl)}
       onMainMenu={menu === 'pause' ? inCareer ? returnToMenu : () => setMenu('main') : undefined}
-      onContinue={menu === 'start' ? () => restart.current?.(battle, saved ?? undefined) : resume}
-      battle={battle} onNew={next => restart.current?.(next)} settings={settings} onSettings={changeSettings}>
+      onContinue={resume}
+      battle={battle} settings={settings} onSettings={changeSettings}>
       <span>{touch ? 'Джойстик слева · Свайп для прицела · Удерживай огонь и веди пальцем для стрельбы' : CONTROLS}</span>
       {soundError && <span role="alert">Не удалось воспроизвести звук</span>}
     </GameMenu>}

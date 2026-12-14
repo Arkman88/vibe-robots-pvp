@@ -1,11 +1,11 @@
 import {
-  DoubleSide, Mesh, MeshBasicMaterial, type Object3D, type PerspectiveCamera,
+  DoubleSide, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, type PerspectiveCamera,
   RingGeometry, type Scene, type Vector3
 } from 'three'
 
 import { type createAshfallBounds } from '../../maps/ashfall/createAshfallBounds'
 import { canyonHeight } from '../../maps/canyon/canyonHeight'
-import { MEDIC } from '../../maps/canyon/canyonLayout'
+import { BANK, MEDIC } from '../../maps/canyon/canyonLayout'
 import { createArgusAmmo } from '../../robots/argus/weapons/createArgusAmmo'
 import { createArgusEffects } from '../../robots/argus/weapons/createArgusEffects'
 import { ROLES } from './canyonSquads'
@@ -32,12 +32,17 @@ export const createPatrolSession = ({ scene, camera, bounds, terrain, labels, re
   const ammo = campaign?.ammo ?? createArgusAmmo()
   const ring = new Mesh(new RingGeometry(2.8, 3, 40), new MeshBasicMaterial({ color: 0x56ffdc, side: DoubleSide }))
   const medic = new Mesh(ring.geometry, new MeshBasicMaterial({ color: 0x8fff60, side: DoubleSide }))
+  const barrier = new Mesh(
+    new PlaneGeometry(BANK * 2, 9),
+    new MeshBasicMaterial({ color: 0xff7036, transparent: true, opacity: .32, depthWrite: false, side: DoubleSide })
+  )
   let refresh = 0
 
   ring.rotation.x = -Math.PI / 2
   medic.position.set(MEDIC.x, canyonHeight(MEDIC.z) + .06, MEDIC.z)
   medic.rotation.x = -Math.PI / 2 + Math.atan(4 / 32)
-  scene.add(ring, medic)
+  barrier.visible = false
+  scene.add(ring, medic, barrier)
   return {
     battle,
     equip() {
@@ -50,13 +55,17 @@ export const createPatrolSession = ({ scene, camera, bounds, terrain, labels, re
     update(position: Vector3, delta: number) {
       const error = stream.update(position, delta)
       const refill = battle.update(position, delta)
-      const { objective, guards, progress, supplied, hp, over, victory } = battle
+      const { objective, barrierZ, guards, progress, supplied, hp, over, victory } = battle
       const { rounds, gunTime, rockets } = ammo.getSnapshot()
 
       if (refill) {
         ammo.reset(undefined, ammo.weapon)
       } else if (rounds === 0 && gunTime === 0) {
         ammo.reload()
+      }
+      barrier.visible = barrierZ !== undefined && barrierZ - position.z <= 48
+      if (barrierZ !== undefined && barrier.position.z !== barrierZ) {
+        barrier.position.set(0, canyonHeight(barrierZ) + 4, barrierZ)
       }
       ring.visible = Boolean(objective) && !over
       if (objective) {
@@ -85,8 +94,8 @@ export const createPatrolSession = ({ scene, camera, bounds, terrain, labels, re
         const warning = battle.groups.find(group => group.alert && group.members.some(unit => unit.hp > 0))
         const alert = warning ? ' · Тревога — ' + warning.name : ''
         const ammoText = gunTime ? 'Перезарядка ' + gunTime : 'Патроны ' + rounds
-        const locked = objective && boss?.ready && position.z > objective.z + 3
-        const message = (locked ? 'Молот защищён · Захвати точку ' : '') + direction + guards?.name + ' · ' + distance + ' м · ' + task + supply + alert
+        const locked = objective && position.z > objective.z + 3
+        const message = (locked ? 'Проход закрыт · Захвати точку ' : '') + direction + guards?.name + ' · ' + distance + ' м · ' + task + supply + alert
 
         refresh = .12
         report(over ? victory ? 'Цитадель освобождена' : 'Аргус уничтожен' :
@@ -96,6 +105,9 @@ export const createPatrolSession = ({ scene, camera, bounds, terrain, labels, re
     },
     dispose() {
       stream.dispose()
+      barrier.removeFromParent()
+      barrier.geometry.dispose()
+      barrier.material.dispose()
       ring.removeFromParent()
       medic.removeFromParent()
       ring.geometry.dispose()

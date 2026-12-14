@@ -50,16 +50,24 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
   const load = (role: PatrolRole) => {
     const slot: { asset?: GLTF, failed: boolean } = { failed: false }
 
+    const request = (path: string, fallback?: string) => {
+      void loader.loadAsync(path).then(asset => {
+        if (assets.get(role) === slot) {
+          slot.asset = asset
+        } else {
+          release(asset)
+        }
+      }).catch(() => {
+        if (fallback && assets.get(role) === slot) {
+          request(fallback)
+        } else {
+          slot.failed = true
+        }
+      })
+    }
+
     assets.set(role, slot)
-    void loader.loadAsync('/assets/' + role + '/lod1.glb').then(asset => {
-      if (assets.get(role) === slot) {
-        slot.asset = asset
-      } else {
-        release(asset)
-      }
-    }).catch(() => {
-      slot.failed = true
-    })
+    request('/assets/' + role + '/lod1.glb', role === 'hammer' ? '/assets/hammer/hammer.glb' : undefined)
   }
   const attach = (unit: Sentry, { scene: root, animations }: GLTF) => {
     const model = clone(root)
@@ -68,7 +76,7 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
     const mixer = new AnimationMixer(model)
     const clips = new Map(animations.map(clip => [clip.name, mixer.clipAction(clip)]))
     const beam = new Mesh(geometry, new MeshBasicMaterial())
-    const tag = document.createElement('span')
+    const tag = labels.ownerDocument.createElement('span')
     const armor = new Set<MeshStandardMaterial>()
     let previousMove = unit.hammer?.move
     let glow = 0
@@ -131,7 +139,7 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
         }
         model.position.copy(position)
         model.rotation.y = yaw
-        model.visible = unit.deployed && hp > 0 && distance <= 48 ** 2
+        model.visible = hp > 0 && distance <= 48 ** 2
         if (model.visible) {
           elapsed += delta
           if (shield || distance < 24 ** 2 || elapsed >= .1) {
@@ -165,7 +173,9 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
         if (!tag.hidden) {
           const warning = charge > 0 ? repairing ? 'Ремонт' : hammer?.warning ?? 'Уходи!' : ''
           const energy = shield?.active ? ' · Щит ' + shield.energy + '/' + SHIELD_ENERGY : ''
-          const text = stats.name + ' ' + hp + energy + ' ' + warning
+          const text = unit.deployed
+            ? stats.name + ' ' + hp + energy + ' ' + warning
+            : stats.name + ' · Защищён до захвата всех точек'
 
           tag.style.left = (point.x + 1) * 50 + '%'
           tag.style.top = (1 - point.y) * 50 + '%'

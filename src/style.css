@@ -79,6 +79,8 @@ header [role=group] button[aria-pressed=true] { background: #baff50; color: #101
   .ammo-meter div { min-width: 0; }
 }
 .pause-menu button:disabled { opacity: .45; cursor: not-allowed; border-color: #57656c; }
+.pause-menu .pvp-entry:disabled { opacity: 1; color: #a3b0b7; background: #1b2730; }
+.pvp-entry small { margin-left: 6px; color: #ffda55; font-weight: 700; }
 
 .setting-slider { display: grid; width: min(94%, 360px); gap: 8px; text-align: center; }
 .setting-slider input { accent-color: #baff50; margin: 0; }

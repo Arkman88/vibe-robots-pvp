@@ -1,9 +1,14 @@
-import { type ReactNode, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useState } from 'react'
 
 import { DIFFICULTIES, type Battle } from '../ai/difficulty'
-import { BattleSetup } from './BattleSetup'
 import { DIFFICULTY_LABELS } from './difficultyLabels'
 import { type Settings } from '../storage/createGameStorage'
+
+const PvpHangar = lazy(async () => {
+  const { PvpHangar } = await import('./PvpHangar')
+
+  return { default: PvpHangar }
+})
 
 const SLIDERS = [
   { key: 'musicVolume', label: 'Музыка', min: 0, max: 1, step: .01 },
@@ -20,22 +25,22 @@ type MenuProps = {
   musicAvailable: boolean
   onLeave: () => void
   onMainMenu?: () => void
-  canContinue: boolean
   onContinue: () => void
   battle: Battle
-  onNew: (battle: Battle) => void
   settings: Settings
   onSettings: (settings: Settings) => void
   children: ReactNode
 }
 
-export const GameMenu = ({ missionTitle, robotName, onEditRobot, battle, onCareer, musicAvailable, onLeave, onMainMenu, canContinue, onContinue, onNew, settings, onSettings, children }: MenuProps) => {
-  const [page, setPage] = useState<'menu' | 'settings' | 'battle'>('menu')
+export const GameMenu = ({ missionTitle, robotName, onEditRobot, battle, onCareer, musicAvailable, onLeave, onMainMenu, onContinue, settings, onSettings, children }: MenuProps) => {
+  const [page, setPage] = useState<'menu' | 'settings' | 'pvp'>('menu')
   const editing = page === 'settings'
   const { sound } = settings
 
-  if (page === 'battle') {
-    return <BattleSetup onContinue={onContinue} battle={{ count: battle.count, difficulty: settings.difficulty }} canContinue={canContinue} onNew={onNew} onBack={() => setPage('menu')} />
+  if (page === 'pvp') {
+    return <Suspense fallback={<div className="load-status">Загрузка ангара…</div>}>
+      <PvpHangar onClose={() => setPage('menu')} />
+    </Suspense>
   }
   return <header className="pause-menu">
     {onMainMenu && <strong>{missionTitle ?? 'ASHFALL　/　1 × ' + battle.count} · {DIFFICULTY_LABELS[battle.difficulty]}</strong>}
@@ -70,7 +75,9 @@ export const GameMenu = ({ missionTitle, robotName, onEditRobot, battle, onCaree
           <bdi>{robotName}</bdi><small>Профиль</small>
         </button>
         <button className="resume" onClick={onCareer}>Кампания</button>
-        <button onClick={() => setPage('battle')}>Быстрый бой</button>
+        <button className="pvp-entry" disabled onClick={() => setPage('pvp')}>
+          Арена PvP <small>скоро</small>
+        </button>
       </> : <button className="resume" onClick={onContinue}>Продолжить</button>}
       <button onClick={() => setPage('settings')}>Настройки</button>
       {onMainMenu

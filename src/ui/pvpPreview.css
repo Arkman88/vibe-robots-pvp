@@ -1,0 +1,20 @@
+.pvp-model { position: relative; min-height: 0; }
+.pvp-bay .pvp-model canvas { width: 100%; height: 100%; touch-action: none; }
+.pvp-model output {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  background: #0c161de0;
+  padding: 8px;
+}
+.profile-robots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+.profile-robots button { padding: 6px 3px; font-size: clamp(11px, 1.5cqw, 14px); }
+.profile-robots button[aria-pressed=true] { color: #10171d; background: #baff50; }

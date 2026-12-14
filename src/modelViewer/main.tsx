@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { ArenaViewer } from './ArenaViewer'
 import { CanyonViewer } from './CanyonViewer'
 import { canEquipModule } from './canEquipModule'
 import { clipModes } from './createClipMotion'
@@ -58,6 +59,7 @@ const ModelViewer = () => {
   return <main>
     <header>
       <strong>ASHFALL <small>/ МОДЕЛИ</small></strong>
+      <a href="/models.html?scene=pvp">Арены PvP</a>
       <a href="/models.html?scene=canyon">Каньон</a>
       <select aria-label="Модель" value={index} onChange={({ target }) => {
         if (stage.current && (previewModels[target.selectedIndex]?.routine !== routine ||
@@ -141,11 +143,17 @@ const container = document.getElementById('app')
 
 if (container) {
   const root = createRoot(container)
-  const canyon = new URLSearchParams(location.search).get('scene') === 'canyon'
+  const scene = new URLSearchParams(location.search).get('scene')
 
-  if (canyon) {
+  if (scene === 'pvp') {
+    document.title = 'Арены PvP'
+    root.render(<ArenaViewer />)
+  } else if (scene === 'canyon') {
     document.title = 'Красный каньон · Ashfall'
+    root.render(<CanyonViewer />)
+  } else {
+    root.render(<ModelViewer />)
   }
-  root.render(canyon ? <CanyonViewer /> : <ModelViewer />)
+
   import.meta.hot?.dispose(() => root.unmount())
 }

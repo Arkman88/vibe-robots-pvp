@@ -521,3 +521,75 @@ test('Guardian field stays fully deployed during walk and attack clips', async (
     }
   }
 })
+
+test('Hammer stays visible at the gates through capture and respawn even if LOD fails', async t => {
+  const { battle, bounds, advance, destroy } = setup()
+  const { boss } = battle
+  const scene = new Scene()
+  const player = at(0, 220)
+  const labels = { append() {}, ownerDocument: { createElement: () => ({ style: {}, remove() {} }) } }
+  const stream = createSentryStream({ scene, camera: new PerspectiveCamera(), bounds, labels, targets: [boss] })
+  const file = readFileSync(new URL('../public/assets/hammer/hammer.glb', import.meta.url))
+  const asset = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '')
+
+  t.after(() => stream.dispose())
+  t.mock.method(GLTFLoader.prototype, 'loadAsync', async path => {
+    if (path === '/assets/hammer/hammer.glb') {
+      return asset
+    }
+    throw new Error('LOD unavailable')
+  })
+  boss.ready = false
+  stream.update(player, 0)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(stream.update(player, 0), '')
+  const model = scene.getObjectByName('Front')
+
+  assert.ok(model)
+  model.traverseAncestors(parent => assert.equal(parent.visible, true))
+  assert.equal(boss.ready, true)
+  assert.equal(boss.deployed, false)
+  destroy(boss)
+  assert.equal(boss.hp, boss.stats.hp)
+  for (const position of [at(-6, 48), at(8, 144), player]) {
+    battle.guards.members.forEach(destroy)
+    advance(position, 180)
+  }
+  assert.equal(boss.deployed, true)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    advance(player, 60)
+    stream.update(player, 1 / 60)
+    assert.ok(boss.position.z < 249)
+    model.traverseAncestors(parent => assert.equal(parent.visible, true))
+    battle.respawn(false)
+  }
+})
+
+test('each capture blocks bypasses until three seconds and stays open after respawn', () => {
+  const { battle, advance, destroy } = setup()
+  const first = battle.barrierZ
+
+  for (const [x, z] of [[-6, 48], [8, 144], [0, 220]]) {
+    const wall = battle.barrierZ
+
+    assert.ok(wall > z + 3)
+    battle.guards.members.forEach(destroy)
+    advance(at(x, z), 179)
+    for (const side of [-18, 0, 18]) {
+      const player = at(side, z + 30)
+      const step = new Vector3(1, 0, 30)
+
+      player.y += 12
+      battle.separate(player, step)
+      assert.ok(player.z < wall && player.z >= z + 3)
+      assert.equal(player.z - step.z, z)
+      assert.equal(step.x, 1)
+    }
+    advance(at(x, z), 1)
+    battle.respawn(false)
+    assert.notEqual(battle.barrierZ, wall)
+  }
+  assert.equal(battle.barrierZ, undefined)
+  battle.respawn(true)
+  assert.equal(battle.barrierZ, first)
+})

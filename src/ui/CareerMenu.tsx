@@ -10,6 +10,7 @@ import { career, type Performance } from '../career/career'
 import { DUEL_MISSION, XP_LIMIT, XP_PER_LEVEL } from '../career/duelMission'
 import { duelReward } from '../career/duelReward'
 import { DIFFICULTY_LABELS } from './difficultyLabels'
+import './battleSetup.css'
 import './career.css'
 
 export type CareerOutcome = { id: string, victory: boolean, mission: Mission, performance: Performance }
@@ -90,7 +91,7 @@ export const CareerMenu = ({ asset, difficulty, outcome, onBack, onStart }: Care
     </section>}
     {profile === undefined || pending || failed
       ? <small role="alert">{pending ? 'Итог не сохранён. Повтори запись перед выходом.' : 'Профиль недоступен. Проверь хранилище браузера или версию игры.'}</small>
-      : <small>Прогресс сохраняется после боя. При выходе из боя попытка прервётся. Быстрый бой сохраняется отдельно.</small>}
+      : <small>Прогресс сохраняется после боя. При выходе из боя попытка прервётся.</small>}
     <div className="battle-actions">
       {pending || profile === undefined
         ? <button className="resume" onClick={retry}>{pending ? 'Повторить запись' : 'Прочитать профиль'}</button>
