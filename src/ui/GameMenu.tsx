@@ -1,5 +1,6 @@
 import { lazy, type ReactNode, Suspense, useState } from 'react'
 
+import { SoundSettings } from './SoundSettings'
 import { DIFFICULTIES, type Battle } from '../ai/difficulty'
 import { DIFFICULTY_LABELS } from './difficultyLabels'
 import { type Settings } from '../storage/createGameStorage'
@@ -12,7 +13,6 @@ const PvpHangar = lazy(async () => {
 
 const SLIDERS = [
   { key: 'musicVolume', label: 'Музыка', min: 0, max: 1, step: .01 },
-  { key: 'effectsVolume', label: 'Звуковые эффекты', min: 0, max: 1, step: .01 },
   { key: 'touchSensitivity', label: 'Чувствительность касаний', min: .5, max: 2, step: .1 },
   { key: 'sensitivity', label: 'Чувствительность мыши', min: .5, max: 2, step: .1 }
 ] as const
@@ -35,11 +35,10 @@ type MenuProps = {
 export const GameMenu = ({ missionTitle, robotName, onEditRobot, battle, onCareer, musicAvailable, onLeave, onMainMenu, onContinue, settings, onSettings, children }: MenuProps) => {
   const [page, setPage] = useState<'menu' | 'settings' | 'pvp'>('menu')
   const editing = page === 'settings'
-  const { sound } = settings
 
   if (page === 'pvp') {
     return <Suspense fallback={<div className="load-status">Загрузка ангара…</div>}>
-      <PvpHangar onClose={() => setPage('menu')} />
+      <PvpHangar onSettings={onSettings} settings={settings} robotName={robotName} onClose={() => setPage('menu')} />
     </Suspense>
   }
   return <header className="pause-menu">
@@ -56,9 +55,7 @@ export const GameMenu = ({ missionTitle, robotName, onEditRobot, battle, onCaree
           </button>
         )}
       </div>
-      <button aria-pressed={sound} onClick={() => onSettings({ ...settings, sound: !sound })}>
-        Звук · {sound ? 'Вкл' : 'Выкл'}
-      </button>
+      <SoundSettings settings={settings} onSettings={onSettings} />
       {SLIDERS.map(({ key, label, min, max, step }) =>
         <label key={key} className="setting-slider">
           {label} · {Math.round(settings[key] * 100)}%
@@ -75,8 +72,8 @@ export const GameMenu = ({ missionTitle, robotName, onEditRobot, battle, onCaree
           <bdi>{robotName}</bdi><small>Профиль</small>
         </button>
         <button className="resume" onClick={onCareer}>Кампания</button>
-        <button className="pvp-entry" disabled onClick={() => setPage('pvp')}>
-          Арена PvP <small>скоро</small>
+        <button onClick={() => setPage('pvp')}>
+          Арена PvP
         </button>
       </> : <button className="resume" onClick={onContinue}>Продолжить</button>}
       <button onClick={() => setPage('settings')}>Настройки</button>

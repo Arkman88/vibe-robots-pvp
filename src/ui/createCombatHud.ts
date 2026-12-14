@@ -1,11 +1,13 @@
 import { type PerspectiveCamera, Vector3 } from 'three'
 
 import { ENEMY_MAX_HP } from '../combat/createDuel'
-import { type createAshfallBounds } from '../maps/ashfall/createAshfallBounds'
 import { type createCombatFeedback } from '../combat/createCombatFeedback'
 import './combatHud.css'
 
 type HudTarget = {
+  maxHp?: number
+  armor?: number
+  maxArmor?: number
   height: number
   name: string
   id: number
@@ -15,8 +17,9 @@ type HudTarget = {
 
 export const createCombatHud = (
   root: HTMLDivElement, camera: PerspectiveCamera, feedback: ReturnType<typeof createCombatFeedback>,
-  bounds: ReturnType<typeof createAshfallBounds>, touch = false
+  bounds: { range?: number, clearPath: (from: Vector3, to: Vector3, id: number) => boolean }, touch = false
 ) => {
+  const rangeSquared = (bounds.range ?? 46) ** 2
   const add = (className: string) => {
     const element = document.createElement('span')
 
@@ -29,7 +32,7 @@ export const createCombatHud = (
   const compass = add('combat-compass')
   const dash = add('combat-dash')
   const targets = Array.from(feedback.incoming, () => ({
-    warning: add('combat-direction'), bar: add('combat-bar'), point: new Vector3(), hp: -1, visible: false
+    warning: add('combat-direction'), bar: add('combat-bar'), point: new Vector3(), hp: -1, armor: -1, visible: false
   }))
   const anchor = new Vector3()
   const labels = feedback.numbers.map(() => add('combat-number'))
@@ -72,7 +75,7 @@ export const createCombatHud = (
         dash.classList.toggle('charging', tenths > 0)
       }
       camera.updateMatrixWorld()
-      for (const { id, hp, name, height, model: { position } } of enemies) {
+      for (const { id, hp, maxHp = ENEMY_MAX_HP, armor = 0, maxArmor = 0, name, height, model: { position } } of enemies) {
         const target = targets[id]
         const strength = incoming[id] ?? 0
 
@@ -88,7 +91,7 @@ export const createCombatHud = (
           point.copy(position)
           point.y += height + .45
           point.project(camera)
-          target.visible = position.distanceToSquared(player) < 46 ** 2 && Math.abs(point.z) < 1 && Math.abs(point.x) < 1 && bounds.clearPath(player, position)
+          target.visible = position.distanceToSquared(player) < rangeSquared && Math.abs(point.z) < 1 && Math.abs(point.x) < 1 && bounds.clearPath(player, position, id)
           const hidden = hp === 0 || target.visible === false
 
           if (bar.hidden !== hidden) {
@@ -97,10 +100,16 @@ export const createCombatHud = (
           if (bar.hidden === false) {
             bar.style.left = (50 + point.x * 50) + '%'
             bar.style.top = (50 - point.y * 50) + '%'
-            if (target.hp !== hp) {
+            if (target.hp !== hp || target.armor !== armor) {
               target.hp = hp
+              target.armor = armor
               bar.textContent = name.toUpperCase() + ' 0' + (id + 1) + '   ' + hp
-              bar.style.setProperty('--hp', (100 * hp / ENEMY_MAX_HP) + '%')
+              if (maxArmor > 0) {
+                bar.classList.add('armored')
+                bar.textContent += ' HP   ' + armor + ' БР'
+                bar.style.setProperty('--armor', (100 * armor / maxArmor) + '%')
+              }
+              bar.style.setProperty('--hp', (100 * hp / maxHp) + '%')
             }
           }
         }

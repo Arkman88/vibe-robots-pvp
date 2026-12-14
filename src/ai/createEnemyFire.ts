@@ -53,9 +53,6 @@ export const createEnemyFire = ({ difficulty = DEFAULT_DIFFICULTY, id, scene, di
       effects.update(delta)
       state = ammo.getSnapshot()
 
-      if (duel.active && state.rounds === 0 && state.gunTime === 0) {
-        effects.reload()
-      }
       if (duel.active && engaged && effects.firing === false) {
         // Hold the aim point through each burst so the player can dodge.
         aim.copy(center)

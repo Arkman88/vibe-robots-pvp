@@ -60,8 +60,6 @@ export const createPatrolSession = ({ scene, camera, bounds, terrain, labels, re
 
       if (refill) {
         ammo.reset(undefined, ammo.weapon)
-      } else if (rounds === 0 && gunTime === 0) {
-        ammo.reload()
       }
       barrier.visible = barrierZ !== undefined && barrierZ - position.z <= 48
       if (barrierZ !== undefined && barrier.position.z !== barrierZ) {

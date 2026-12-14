@@ -15,7 +15,8 @@ export const createArgusTracer = (scene: Scene, sensor: Object3D, hostile: boole
   const pulse = weapon === 'Pulse' ? createPulseShell(arms) : undefined
   const width = pulse ? .085 : .024
   const geometry = new IcosahedronGeometry(1)
-  const material = new MeshBasicMaterial({ color: hostile ? 0xff7145 : pulse ? 0x75f7ff : 0xdaff77, toneMapped: false })
+  const color = hostile ? 0xff7145 : pulse ? 0x75f7ff : 0xdaff77
+  const material = new MeshBasicMaterial({ color, toneMapped: false })
   const streak = new Mesh(geometry, material)
   const flash = new Mesh(geometry, material)
   const origin = new Vector3()
@@ -33,10 +34,13 @@ export const createArgusTracer = (scene: Scene, sensor: Object3D, hostile: boole
 
   return {
     clear,
-    fire(destination: Vector3) {
+    fire(destination: Vector3, source?: Vector3, effect?: { color: number, size: number, radius: number }) {
       const shot = shots[index]
+      const radius = effect?.radius ?? width
 
-      if (shot) {
+      if (source) {
+        origin.copy(source)
+      } else if (shot) {
         shot.mount.localToWorld(origin.copy(shot.offset))
         index = (index + 1) % shots.length
       } else if (pulse) {
@@ -48,11 +52,16 @@ export const createArgusTracer = (scene: Scene, sensor: Object3D, hostile: boole
       remaining = LIFETIME
       flash.position.copy(origin)
       flash.lookAt(destination)
-      flash.scale.set(.15, .15, .34)
+      material.color.setHex(effect?.color ?? color)
+      if (effect) {
+        flash.scale.set(effect.size, effect.size, effect.size * 1.8)
+      } else {
+        flash.scale.set(.15, .15, .34)
+      }
       flash.visible = true
       streak.position.copy(origin).addScaledVector(line, .25)
       streak.lookAt(destination)
-      streak.scale.set(width, width, line.length() * .25)
+      streak.scale.set(radius, radius, line.length() * .25)
       streak.visible = true
     },
     update(delta: number) {

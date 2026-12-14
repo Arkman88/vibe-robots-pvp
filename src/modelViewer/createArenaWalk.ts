@@ -1,7 +1,8 @@
-import { Box3, Mesh, type PerspectiveCamera, Ray, type Scene, SkinnedMesh, Vector3 } from 'three'
+import { Box3, Mesh, type Object3D, type PerspectiveCamera, Ray, type Scene, SkinnedMesh, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { type OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
+import { THIRD_PERSON } from '../player/thirdPersonCamera'
 import { createArenaDrop } from '../maps/pvp/createArenaDrop'
 import { type Arena, type Landing } from '../maps/pvp/arenas'
 import { arenaHeight } from '../maps/pvp/arenaHeight'
@@ -10,7 +11,11 @@ import { createPlayerController } from '../player/createPlayerController'
 import { createArgusManeuver } from '../robots/argus/createArgusManeuver'
 import { ROBOT_ASSETS } from '../robots/robotCatalog'
 
+import { createArenaTraining, type Training } from './createArenaTraining'
+
 type Options = {
+  scenery: Object3D
+  training?: Training
   arena: Arena
   landing: Landing
   camera: PerspectiveCamera
@@ -20,7 +25,7 @@ type Options = {
   failed: () => void
 }
 
-export const createArenaWalk = ({ arena, landing, camera, canvas, scene, controls, failed }: Options) => {
+export const createArenaWalk = ({ arena, landing, camera, canvas, scene, controls, failed, training, scenery }: Options) => {
   const constrain = createArenaBounds(arena)
   const obstacles = arena.blocks.map(({ x, z, width, depth, height, angle }) => ({
     center: new Vector3(x, 0, z), angle,
@@ -60,90 +65,123 @@ export const createArenaWalk = ({ arena, landing, camera, canvas, scene, control
     camera.position.copy(target).addScaledVector(desired, distance)
   }
 
-  new GLTFLoader().load(ROBOT_ASSETS.Argus.model, asset => {
-    const { animations } = asset
-    const model = asset.scene
-    const { position } = model
-    const free = () => {
-      model.removeFromParent()
-      model.traverse(node => {
-        if (node instanceof Mesh) {
-          node.geometry.dispose()
-          for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
-            material.dispose()
-          }
-        }
-        if (node instanceof SkinnedMesh) {
-          node.skeleton.dispose()
-        }
-      })
-    }
+  const start = (position: Vector3) => {
+    controls.enabled = false
+    target.copy(position)
+    target.y += training ? THIRD_PERSON.pivotHeight : 2
+    camera.position.copy(target).add(offset)
+    controls.update()
+  }
+  const follow = (step: Vector3) => {
+    target.add(step)
+    camera.position.add(step)
+    controls.update()
+    unclipped.copy(camera.position)
+    desired.subVectors(camera.position, target)
+    desired.normalize()
+    clipView()
+  }
 
-    if (disposed) {
-      free()
-    } else {
-      const drop = createArenaDrop(landing, position)
-      const pose = createArgusManeuver(model)
-      const motion = new Vector3()
-      const controller = createPlayerController({
-        model, animations, scene, camera, canvas, pointerLock: false, onStep() {}, onActionSound() {}
-      })
-      let ready = false
+  if (training) {
+    const { input } = training
+    const session = createArenaTraining({
+      ...training, arena, scene, camera, scenery, start, failed
+    })
 
-      pose.jump()
-      model.rotation.y = launch.angle
-      controls.enabled = false
-      scene.add(model)
-      target.copy(position)
-      target.y += 2
-      camera.position.copy(target).add(offset)
-      controls.update()
-      release = () => {
-        pose.restore()
-        controller.dispose()
-        free()
-      }
-      advance = delta => {
-        const step = controller.update(delta, ready === false)
+    controls.enabled = false
+    release = session.dispose
+    advance = delta => {
+      let step: Vector3 | undefined
 
-        if (ready) {
-          constrain(position, step)
-        } else {
-          previous.copy(position)
-          pose.restore()
-          pose.advance(delta * .55, motion)
-          if (pose.active) {
-            pose.pose()
-          }
-          ready = drop(delta) && pose.active === false
-          controls.enabled = ready
-          step.subVectors(position, previous)
-        }
+      input.updateLook()
+      camera.rotation.set(-input.pitch, launch.angle + Math.PI + input.yaw, 0, 'YXZ')
+      step = session.update(delta)
+      if (step) {
         target.add(step)
-        camera.position.add(step)
-        controls.update()
-        camera.getWorldDirection(aim).multiplyScalar(40).add(target)
-        if (ready) {
-          controller.turnTowardsAim(aim, delta)
-        }
-        unclipped.copy(camera.position)
-        desired.subVectors(camera.position, target)
-        desired.normalize()
+        camera.position.set(THIRD_PERSON.shoulderOffset, THIRD_PERSON.lift, input.distance).applyQuaternion(camera.quaternion).add(target)
+        camera.position.y = Math.max(.35, camera.position.y)
+        desired.subVectors(camera.position, target).normalize()
         clipView()
+        camera.updateMatrixWorld()
+        session.fire(delta)
       }
     }
-  }, undefined, () => {
-    if (disposed === false) {
-      failed()
-    }
-  })
+  } else {
+    new GLTFLoader().load(ROBOT_ASSETS.Argus.model, asset => {
+      const { animations } = asset
+      const model = asset.scene
+      const { position } = model
+      const free = () => {
+        model.removeFromParent()
+        model.traverse(node => {
+          if (node instanceof Mesh) {
+            node.geometry.dispose()
+            for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+              material.dispose()
+            }
+          }
+          if (node instanceof SkinnedMesh) {
+            node.skeleton.dispose()
+          }
+        })
+      }
+
+      if (disposed) {
+        free()
+      } else {
+        const drop = createArenaDrop(landing, position)
+        const pose = createArgusManeuver(model)
+        const motion = new Vector3()
+        const controller = createPlayerController({
+          model, animations, scene, camera, canvas, pointerLock: false, onStep() {}, onActionSound() {}
+        })
+        let ready = false
+
+        pose.jump()
+        model.rotation.y = launch.angle
+        scene.add(model)
+        start(position)
+        release = () => {
+          pose.restore()
+          controller.dispose()
+          free()
+        }
+        advance = delta => {
+          const step = controller.update(delta, ready === false)
+
+          if (ready) {
+            constrain(position, step)
+          } else {
+            previous.copy(position)
+            pose.restore()
+            pose.advance(delta * .55, motion)
+            if (pose.active) {
+              pose.pose()
+            }
+            ready = drop(delta) && pose.active === false
+            controls.enabled = ready
+            step.subVectors(position, previous)
+          }
+          follow(step)
+          camera.getWorldDirection(aim).multiplyScalar(40).add(target)
+          if (ready) {
+            controller.turnTowardsAim(aim, delta)
+          }
+        }
+      }
+    }, undefined, () => {
+      if (disposed === false) {
+        failed()
+      }
+    })
+  }
 
   return {
     update(delta: number) {
       advance(delta)
     },
     restoreView() {
-      if (desired.lengthSq() > 0) {
+      if (training === undefined && desired.lengthSq() > 0) {
         camera.position.copy(unclipped)
       }
     },

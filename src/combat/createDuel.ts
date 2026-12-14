@@ -1,11 +1,11 @@
 import { type Mission } from '../career/campaign'
 import { MODULES } from '../career/modules'
 import { createCombatModules } from './createCombatModules'
-import { PRIMARY_WEAPONS } from '../robots/argus/weapons/primaryWeapons'
+import { PRIMARY_WEAPONS, ROCKET_DAMAGE } from '../robots/argus/weapons/primaryWeapons'
 
 export const MAX_HP = 1000
 export const ENEMY_MAX_HP = 500
-const DAMAGE = { Bullet: PRIMARY_WEAPONS.Bullet.damage, Pulse: PRIMARY_WEAPONS.Pulse.damage, Rocket: 22, Laser: 32, Satellite: MODULES.Satellite.damage }
+const DAMAGE = { Bullet: PRIMARY_WEAPONS.Bullet.damage, Pulse: PRIMARY_WEAPONS.Pulse.damage, Rocket: ROCKET_DAMAGE, Laser: 32, Satellite: MODULES.Satellite.damage }
 
 export type Health = { waiting?: boolean, player: number, enemies: readonly number[] }
 export type Attack = keyof typeof DAMAGE

@@ -6,6 +6,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
+import { THIRD_PERSON } from '../player/thirdPersonCamera'
 import { createActivity } from '../analytics/createActivity'
 import { recordVisit } from '../analytics/recordVisit'
 import { createCombatModules } from '../combat/createCombatModules'
@@ -57,11 +58,8 @@ const [musicUrl] = Object.values(import.meta.glob<string>('../audio/ashfall.{wav
   eager: true, query: '?url', import: 'default'
 }))
 const storage = createGameStorage(SPAWNS.length)
-const CAMERA_PIVOT_HEIGHT = 1.85
-const SHOULDER_OFFSET = 1.35
-const CAMERA_LIFT = 2.25
 
-const CONTROLS = 'WASD · Shift — рывок · Space — прыжок · ЛКМ — пулемёт · ПКМ — ракета · R — перезарядка · Колесо — масштаб'
+const CONTROLS = 'WASD · Shift — рывок · Space — прыжок · ЛКМ — пулемёт · ПКМ — ракета · Колесо — масштаб'
 
 type SceneProps = { onLeave: () => void, touchMode: boolean, blocked: boolean }
 
@@ -253,8 +251,8 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
       const lightMode = navigator.hardwareConcurrency <= 4 || (Boolean(touch) && devicePixelRatio >= 2)
       const renderer = new WebGLRenderer({ canvas: current, antialias: !lightMode })
       let yaw = Math.PI
-      let pitch = .2
-      let distance = 8
+      let pitch = THIRD_PERSON.pitch
+      let distance = THIRD_PERSON.distance
       let touchScale = 0
       let locked = false
       const lockChanged = () => {
@@ -275,19 +273,19 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
       }
       const look = ({ movementX, movementY }: MouseEvent) => {
         if (document.pointerLockElement === current && speed.current > 0) {
-          yaw -= movementX * .0025 * preferences.current.sensitivity
-          pitch = MathUtils.clamp(pitch + movementY * .0025 * preferences.current.sensitivity, -.25, 1.18)
+          yaw -= movementX * THIRD_PERSON.radiansPerPixel * preferences.current.sensitivity
+          pitch = MathUtils.clamp(pitch + movementY * THIRD_PERSON.radiansPerPixel * preferences.current.sensitivity, THIRD_PERSON.minPitch, THIRD_PERSON.maxPitch)
         }
       }
       const zoom = (event: WheelEvent) => {
         event.preventDefault()
-        distance = MathUtils.clamp(distance * Math.exp(event.deltaY * .001), 5, 14)
+        distance = MathUtils.clamp(distance * Math.exp(event.deltaY * THIRD_PERSON.wheelScale), THIRD_PERSON.minDistance, THIRD_PERSON.maxDistance)
       }
       const follow = (position: Vector3, offset = 0) => {
         target.copy(position)
-        target.y += CAMERA_PIVOT_HEIGHT + offset
+        target.y += THIRD_PERSON.pivotHeight + offset
         camera.rotation.set(-pitch + feedback.recoil, yaw, 0, 'YXZ')
-        camera.position.set(SHOULDER_OFFSET, CAMERA_LIFT, distance)
+        camera.position.set(THIRD_PERSON.shoulderOffset, THIRD_PERSON.lift, distance)
           .applyQuaternion(camera.quaternion).add(target)
         camera.position.y = Math.max(.35 + bounds.elevation(camera.position.z), camera.position.y)
         bounds.shortenView(target, camera.position)
@@ -548,8 +546,8 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             }
             sun.position.add(sun.target.position)
             yaw = saved?.yaw ?? Math.PI
-            pitch = saved?.pitch ?? .2
-            distance = saved?.distance ?? 8
+            pitch = saved?.pitch ?? THIRD_PERSON.pitch
+            distance = saved?.distance ?? THIRD_PERSON.distance
             speed.current = 1
             syncMusic()
             previous = performance.now()
@@ -616,7 +614,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
                 const scale = preferences.current.touchSensitivity * touchScale
 
                 yaw += touch.yawDelta * scale
-                pitch = MathUtils.clamp(pitch + touch.pitchDelta * scale, -.25, 1.18)
+                pitch = MathUtils.clamp(pitch + touch.pitchDelta * scale, THIRD_PERSON.minPitch, THIRD_PERSON.maxPitch)
                 touch.yawDelta = 0
                 touch.pitchDelta = 0
               }
@@ -818,7 +816,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
         </div>}
       {inCareer && showHud && paused === false && <ModuleHud modules={modules} touch={Boolean(touch)}
         activate={() => touchAction.current?.('module', true)} />}
-      {showHud && <ArgusHud ammo={ammo} active={paused === false && over === false} />}
+      {showHud && <ArgusHud ammo={ammo} />}
       {status === '' && showHud && <DuelHud robotName={robotProfile?.name} health={health} maxHp={maxHp} damageEvent={damageEvent} />}
       <div ref={overlay} className="combat-hud" aria-hidden="true" hidden={Boolean(status) || paused || over} />
     </div>

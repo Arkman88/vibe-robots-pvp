@@ -3,15 +3,16 @@ import { type Vector3 } from 'three'
 import { type Arena } from './arenas'
 import { arenaHeight } from './arenaHeight'
 
+export const ARENA_MARGIN = 1.6
+
 export const createArenaBounds = (arena: Arena) => {
   const { radius, halfDepth, blocks, deck } = arena
-  const margin = 1.6
   const walls = blocks.map(({ x, z, angle, width, depth }) => ({
-    x, z, cosine: Math.cos(angle), sine: Math.sin(angle), halfX: width / 2 + margin, halfZ: depth / 2 + margin
+    x, z, cosine: Math.cos(angle), sine: Math.sin(angle), halfX: width / 2 + ARENA_MARGIN, halfZ: depth / 2 + ARENA_MARGIN
   }))
   const open = (x: number, z: number, y: number) => {
-    const inside = deck ? Math.hypot(x, z) <= radius - margin :
-      Math.abs(x) <= radius - margin && Math.abs(z) <= halfDepth - margin
+    const inside = deck ? Math.hypot(x, z) <= radius - ARENA_MARGIN :
+      Math.abs(x) <= radius - ARENA_MARGIN && Math.abs(z) <= halfDepth - ARENA_MARGIN
 
     return inside && Math.abs(arenaHeight(arena, x, z) - y) <= .51 &&
       walls.every(wall => Math.abs((x - wall.x) * wall.cosine - (z - wall.z) * wall.sine) >= wall.halfX ||

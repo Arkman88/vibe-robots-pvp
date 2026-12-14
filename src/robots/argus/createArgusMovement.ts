@@ -4,7 +4,7 @@ const WALK_MPS = 3.5
 const ACCELERATION_SECONDS = .35
 const BRAKING_SECONDS = .25
 
-export const createArgusMovement = () => {
+export const createArgusMovement = (walkMps = WALK_MPS) => {
   const velocity = new Vector3()
   const change = new Vector3()
   const requested = new Vector3()
@@ -17,7 +17,7 @@ export const createArgusMovement = () => {
     },
     advance(direction: Vector3, delta: number, displacement: Vector3, walkFactor = 1) {
       const speed = velocity.length()
-      const target = direction.lengthSq() > 0 ? WALK_MPS * walkFactor : 0
+      const target = direction.lengthSq() > 0 ? walkMps * walkFactor : 0
       const braking = target < speed
       const rate = braking ? Math.max(speed, peakSpeed) / BRAKING_SECONDS : target / ACCELERATION_SECONDS
       const difference = change.copy(direction).multiplyScalar(target).sub(velocity).length()

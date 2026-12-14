@@ -156,7 +156,6 @@ test('Argus shots respect cover and rockets deal damage only on arrival', t => {
   assert.ok(impacts[1] > 0 && impacts[1] < .5)
   assert.equal(hits.at(-1).enemies[0], 474)
   assert.deepEqual(shots, [false, false, true])
-  ammo.reload()
   ammo.reset()
   assert.deepEqual(ammo.getSnapshot(), { rounds: 50, rockets: 6, gunTime: 0, rocketTime: 0 })
   effects.dispose()
@@ -903,14 +902,13 @@ test('touch Argus moves and aims during fire without pointer lock and dashes at 
   const camera = new PerspectiveCamera()
   const sounds = []
   const effects = {
-    firing: false, rockets: 0, reloads: 0,
+    firing: false, rockets: 0,
     burst() {
       this.firing = true
       return true
     },
     endBurst() { this.firing = false },
     launch() { this.rockets++ },
-    reload() { this.reloads++ },
     silence() { this.firing = false },
     update() {},
     dispose() {}
@@ -943,12 +941,9 @@ test('touch Argus moves and aims during fire without pointer lock and dashes at 
   assert.ok(scene.getObjectByName('Chest').getWorldDirection(new Vector3()).z < -.9)
   controller.action('fire', false)
   assert.equal(effects.firing, false)
-  for (const action of ['rocket', 'reload']) {
-    controller.action(action, true)
-    controller.action(action, false)
-  }
+  controller.action('rocket', true)
+  controller.action('rocket', false)
   assert.equal(effects.rockets, 1)
-  assert.equal(effects.reloads, 1)
   const { x } = scene.position
 
   controller.action('dash', true)
@@ -1731,3 +1726,36 @@ for (const covered of [false, true]) {
     assert.equal(duel.enemyHp(0), covered ? 500 : 478)
   })
 }
+
+test('Campaign resumes a held burst after reloading and honours release during reload', t => {
+  const { duel, enemy, scene, sounds } = setup(t)
+  const ammo = createArgusAmmo()
+  const effects = createArgusEffects({
+    ammo, aim: new PerspectiveCamera(), sensor: argus.scene.getObjectByName('Sensor'),
+    duel, scene, district: new Object3D(), targets: [], damage: duel.hitEnemy,
+    audible: () => true, play: track => sounds.push(track.src.split('/').at(-1))
+  })
+  const run = frames => {
+    for (let frame = 0; frame < frames; frame++) {
+      effects.update(1 / 60)
+    }
+  }
+
+  effects.burst()
+  run(294)
+  assert.equal(ammo.getSnapshot().gunTime, 2)
+  assert.equal(effects.firing, false)
+  run(119)
+  assert.equal(ammo.getSnapshot().rounds, 0)
+  run(1)
+  assert.equal(ammo.getSnapshot().rounds, 49)
+  assert.equal(effects.firing, true)
+  run(294)
+  effects.endBurst()
+  run(150)
+  assert.equal(ammo.getSnapshot().rounds, 50)
+  assert.equal(effects.firing, false)
+  assert.equal(sounds.filter(name => name === 'machine-gun-reload.ogg').length, 2)
+  effects.dispose()
+  enemy.dispose()
+})

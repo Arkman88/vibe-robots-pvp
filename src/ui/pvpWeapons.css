@@ -1,0 +1,63 @@
+.pvp-weapons {
+  position: absolute;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  z-index: 2;
+  touch-action: none;
+  user-select: none;
+}
+.pvp-arena .pvp-weapons button {
+  position: relative;
+  width: clamp(62px, 7.2cqw, 90px);
+  padding: 5px 1px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  color: #d9edf4;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  background: #091923e8;
+}
+.pvp-weapons b { position: absolute; top: 3px; left: 5px; font-size: 10px; }
+.pvp-weapons svg { width: 30px; }
+.pvp-arena .pvp-weapons small { color: inherit; font-size: 11px; }
+.pvp-weapons button.boosting { color: #60eaff; border-color: currentColor; }
+.pvp-arena:has(.pvp-weapons) .combat-dash { bottom: 106px; }
+.pvp-arena .pvp-bar { z-index: 2; }
+.pvp-arena .pvp-menu { z-index: 3; }
+.pvp-arena .pvp-loot:empty { display: none; }
+.pvp-arena.touch-mode .pvp-bar { left: var(--edge-left); top: var(--top); }
+.pvp-arena.touch-mode .pvp-bar button { min-height: 44px; }
+.pvp-arena.touch-mode .duel-health { left: calc(var(--edge-left) + 66px); bottom: auto; }
+.pvp-arena.touch-mode .argus-hud {
+  right: var(--edge-right);
+  left: auto;
+  top: calc(var(--top) + 34px);
+  bottom: auto;
+  width: auto;
+  transform: none;
+  padding: 2px;
+}
+.touch-mode .pvp-weapons button { width: clamp(46px, 8cqw, 72px); }
+.touch-mode .pvp-weapons span { display: none; }
+.touch-mode .pvp-weapons svg { width: 26px; }
+.touch-mode.pvp-arena .combat-dash { bottom: calc(var(--floor) + 64px); }
+.touch-mode.pvp-arena .pvp-loot { top: calc(var(--top) + 54px); font-size: 10px; padding: 4px; }
+@container (max-width: 720px) {
+  .pvp-arena:not(.touch-mode) .argus-hud { width: auto; top: 60px; bottom: auto; }
+  .pvp-arena:not(.touch-mode) .duel-health { width: auto; top: 60px; bottom: auto; }
+  .pvp-arena.touch-mode .combat-compass { display: none; }
+  .pvp-arena.touch-mode .enemy-count { top: var(--top); }
+}
+.pvp-arena .touch-controls button { padding: 0; border-radius: 50%; }
+.pvp-arena .touch-controls .touch-fire { border-color: #baff50bf; }
+.pvp-arena .touch-controls button:active { background: #577939bd; }
+.pvp-arena .pvp-weapons button[aria-pressed=true] {
+  background: #223827;
+  color: var(--signal);
+  border-color: var(--signal);
+  box-shadow: inset 0 -2px var(--signal);
+}

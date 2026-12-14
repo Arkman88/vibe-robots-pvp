@@ -69,10 +69,6 @@
   right: calc(var(--edge-right) + var(--unit) * 1.3);
   bottom: calc(var(--floor) + var(--unit) * 2);
 }
-.touch-reload {
-  right: calc(var(--edge-right) + var(--unit) * 2);
-  bottom: calc(var(--floor) + var(--unit) * .55);
-}
 .touch-mode .fullscreen-button { top: var(--top); bottom: auto; right: var(--edge-right); }
 .touch-mode .duel-health, .touch-mode .enemy-count {
   top: var(--top);
@@ -98,7 +94,7 @@
 .touch-mode .ammo-meter svg { width: 28px; height: 28px; }
 .touch-mode .ammo-meter div { min-width: 0; }
 .touch-mode .ammo-meter span { font-size: 16px; }
-.touch-mode .ammo-meter small, .touch-mode .reload-prompt kbd { display: none; }
+.touch-mode .ammo-meter small { display: none; }
 
 @container (max-width: 560px) {
   .touch-mode .combat-compass { top: calc(var(--top) + 48px); }

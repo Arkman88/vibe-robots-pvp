@@ -67,6 +67,16 @@
   transform: translate(-50%, -100%);
   background: linear-gradient(90deg, #ff6555 var(--hp), #693739 var(--hp)) bottom / 100% 4px no-repeat, #160d10dd;
 }
+.combat-bar.armored {
+  padding: 5px 9px 20px;
+  font-size: 11px;
+  letter-spacing: .04em;
+  background:
+    linear-gradient(90deg, #ff454f var(--hp), #542830 var(--hp)) center bottom 9px / 100% 6px no-repeat,
+    linear-gradient(90deg, #91e5ff var(--armor), #254659 var(--armor)) center bottom 2px / 100% 5px no-repeat,
+    #0a121beb;
+  box-shadow: 0 1px 5px #0009;
+}
 .combat-compass { top: 18px; border-top: 2px solid #baff50; }
 .combat-dash { bottom: 30px; color: #baff50; border-bottom: 2px solid; }
 .combat-dash.charging { color: #ffca62; }
@@ -74,7 +84,17 @@
   .combat-dash { bottom: 106px; }
 }
 @container (max-width: 660px) {
-  .combat-compass { top: 66px; }
+  .combat-bar.armored {
+  padding: 5px 9px 20px;
+  font-size: 11px;
+  letter-spacing: .04em;
+  background:
+    linear-gradient(90deg, #ff454f var(--hp), #542830 var(--hp)) center bottom 9px / 100% 6px no-repeat,
+    linear-gradient(90deg, #91e5ff var(--armor), #254659 var(--armor)) center bottom 2px / 100% 5px no-repeat,
+    #0a121beb;
+  box-shadow: 0 1px 5px #0009;
+}
+.combat-compass { top: 66px; }
   .combat-dash { bottom: 166px; }
   .duel-health { bottom: 97px; width: 94%; }
   .argus-hud { width: 94%; justify-content: space-around; }

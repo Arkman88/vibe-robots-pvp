@@ -39,8 +39,8 @@ export const createPreviewRack = (robot: Object3D, style: RackStyle, loader: Pic
           }
         }
       },
-      update(delta: number, working: boolean, destructionTime?: number) {
-        installed?.update(delta, working, destructionTime)
+      update(delta: number, working: boolean | string, destructionTime?: number) {
+        installed?.update(delta, working === true || working === selected, destructionTime)
       },
       dispose() {
         request++
@@ -57,7 +57,7 @@ export const createPreviewRack = (robot: Object3D, style: RackStyle, loader: Pic
         throw new Error('Модуль уже установлен в другом слоте')
       }
     },
-    update(delta: number, working: boolean, destructionTime?: number) {
+    update(delta: number, working: boolean | string, destructionTime?: number) {
       for (const slot of slots) {
         slot.update(delta, working, destructionTime)
       }

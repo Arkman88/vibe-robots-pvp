@@ -58,7 +58,7 @@ export const createCanyonWalker = async ({ canvas, camera, scene, touch, patrol 
       })
       canvas.focus({ preventScroll: true })
     },
-    action(name: 'dash' | 'jump' | 'fire' | 'rocket' | 'reload', pressed = true) {
+    action(name: 'dash' | 'jump' | 'fire' | 'rocket', pressed = true) {
       controller?.action(name, pressed)
       canvas.focus({ preventScroll: true })
     },

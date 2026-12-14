@@ -39,28 +39,14 @@ const Meter = ({ label, count, capacity, remaining, duration, icon }: MeterProps
   </div>
 }
 
-type ArgusHudProps = { ammo: ArgusAmmo, active: boolean }
+type ArgusHudProps = { ammo: ArgusAmmo, primary?: boolean }
 
-export const ArgusHud = ({ ammo: { subscribe, getSnapshot, weapon }, active }: ArgusHudProps) => {
+export const ArgusHud = ({ ammo: { subscribe, getSnapshot, weapon }, primary = true }: ArgusHudProps) => {
   const { name, magazine } = PRIMARY_WEAPONS[weapon]
   const { rounds, rockets, gunTime, rocketTime } = useSyncExternalStore(subscribe, getSnapshot)
 
-  return <>
-    {active && rounds === 0 && gunTime === 0 && (
-      <div className="reload-alert" role="alert">
-        <div className="reload-prompt">
-          <b>RELOAD</b>
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <path d="M56 32a24 24 0 1 1-7-17" fill="none" stroke="currentColor" strokeWidth="5" />
-            <path d="M54 21 38 17 51 6Z" fill="currentColor" />
-          </svg>
-          <kbd>R</kbd>
-        </div>
-      </div>
-    )}
-    <aside className="argus-hud" aria-label="Боезапас">
-      <Meter label={name} count={rounds} capacity={magazine} remaining={gunTime} duration={RELOAD_SECONDS} icon={GUN_ICON} />
-      <Meter label="Ракеты" count={rockets} capacity={ROCKETS} remaining={rocketTime} duration={REFILL_SECONDS} icon={ROCKET_ICON} />
-    </aside>
-  </>
+  return <aside className="argus-hud" aria-label="Боезапас">
+    {primary && <Meter label={name} count={rounds} capacity={magazine} remaining={gunTime} duration={RELOAD_SECONDS} icon={GUN_ICON} />}
+    <Meter label="Ракеты" count={rockets} capacity={ROCKETS} remaining={rocketTime} duration={REFILL_SECONDS} icon={ROCKET_ICON} />
+  </aside>
 }

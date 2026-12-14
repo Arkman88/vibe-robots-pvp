@@ -17,6 +17,10 @@ const { createArenaDrop } = await import('../src/maps/pvp/createArenaDrop.ts')
 const { createArenaBounds } = await import('../src/maps/pvp/createArenaBounds.ts')
 const { createArenaScenery } = await import('../src/maps/pvp/createArenaScenery.ts')
 
+const { createArenaRoutes } = await import('../src/maps/pvp/createArenaRoutes.ts')
+
+const { createSupplyPoints } = await import('../src/maps/pvp/createSupplyPoints.ts')
+
 hooks.deregister()
 
 for (const { name, radius, halfDepth, deck, starts, blocks } of arenas) {
@@ -142,3 +146,56 @@ for (const arena of arenas) {
     }
   })
 }
+
+for (const arena of arenas) {
+  test(arena.name + ' — маршруты от каждой высадки до остальных, центра и точек подбора', () => {
+    const routes = createArenaRoutes(arena)
+    const constrain = createArenaBounds(arena)
+    const step = new Vector3()
+    const goals = arena.starts.map(({ x, z }) => new Vector3(x, 0, z))
+
+    goals.push(new Vector3(0, arena.deck?.height ?? 0, 0))
+    for (const { position } of createSupplyPoints(arena).points) {
+      goals.push(position)
+    }
+    for (const goal of goals) {
+      routes.track(goal)
+      for (const { x, z } of arena.starts) {
+        const position = new Vector3(x, 0, z)
+
+        for (let tick = 0; tick < 240 && position.distanceTo(goal) > .5; tick++) {
+          const waypoint = routes.next(position, goal)
+
+          for (let frame = 0; frame < 15; frame++) {
+            step.subVectors(waypoint, position).setY(0).clampLength(0, 3.5 / 60)
+            position.add(step)
+            constrain(position, step)
+          }
+        }
+        assert.ok(position.distanceTo(goal) <= .5, [x, z, goal.toArray(), position.toArray()].join(' '))
+      }
+    }
+  })
+}
+
+test('Подбор общий, отказ не расходует точку, новый матч сбрасывает таймеры', () => {
+  for (const arena of arenas) {
+    const supplies = createSupplyPoints(arena)
+    const kinds = new Set()
+
+    for (const { position, kind } of supplies.points) {
+      const accept = value => value === kind
+
+      kinds.add(kind)
+      assert.equal(supplies.collect(position, () => false), false)
+      assert.equal(supplies.collect(position, accept), true)
+      assert.equal(supplies.collect(position, accept), false)
+      supplies.advance(14)
+      assert.equal(supplies.collect(position, accept), false)
+      supplies.advance(1)
+      assert.equal(supplies.collect(position, accept), true)
+    }
+    assert.deepEqual(kinds, new Set(['weapon', 'support']))
+    assert.ok(createSupplyPoints(arena).points.every(({ remaining }) => remaining === 0))
+  }
+})

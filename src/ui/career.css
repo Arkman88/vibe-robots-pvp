@@ -18,7 +18,6 @@
   pointer-events: none;
   text-align: center;
 }
-.touch-mode:has(.reload-alert) .touch-reload { border-color: #baff50; box-shadow: 0 0 12px #baff50; }
 @media (max-height: 500px) {
   .pause-menu.career { gap: 6px; }
   .career article, .career-next { margin-top: 5px; padding: 7px; }

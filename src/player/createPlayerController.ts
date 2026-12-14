@@ -66,16 +66,14 @@ export const createPlayerController = ({
           if (effects?.burst()) {
             recoil.reset().play()
           }
-        } else if (effects?.firing) {
-          effects.endBurst()
+        } else {
+          effects?.endBurst()
         }
       } else if (pressed) {
         if (name === 'module') {
           onModule?.()
         } else if (name === 'rocket') {
           effects?.launch()
-        } else if (name === 'reload') {
-          effects?.reload()
         } else if (name === 'jump') {
           maneuver.jump()
         } else if (name === 'dash') {
@@ -93,8 +91,6 @@ export const createPlayerController = ({
       keys.add(code)
       if (code === 'KeyE') {
         action('module', true)
-      } else if (code === 'KeyR') {
-        action('reload', true)
       } else if (code === 'Space') {
         action('jump', true)
       } else if (code === 'ShiftLeft' || code === 'ShiftRight') {

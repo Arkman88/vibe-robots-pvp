@@ -5,9 +5,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
 import { type Arena, type Landing } from '../maps/pvp/arenas'
 import { createArenaScenery } from '../maps/pvp/createArenaScenery'
+import { type Training } from './createArenaTraining'
 import { createArenaWalk } from './createArenaWalk'
 
-export const createArenaStage = (canvas: HTMLCanvasElement, arena: Arena, landing: Landing | undefined, failed: () => void) => {
+export type ArenaBenchmark = (scene: Scene, camera: PerspectiveCamera, renderer: WebGLRenderer) => () => void
+
+export const createArenaStage = (canvas: HTMLCanvasElement, arena: Arena, landing: Landing | undefined, failed: () => void, mode?: Training | ArenaBenchmark) => {
   const { radius, deck } = arena
   const walking = Boolean(landing)
   const renderer = new WebGLRenderer({ canvas, antialias: true })
@@ -29,6 +32,7 @@ export const createArenaStage = (canvas: HTMLCanvasElement, arena: Arena, landin
       render()
     }
   })
+  let stopBenchmark: (() => void) | undefined
   let previous = performance.now()
   let walk: ReturnType<typeof createArenaWalk> | undefined
 
@@ -55,8 +59,11 @@ export const createArenaStage = (canvas: HTMLCanvasElement, arena: Arena, landin
   controls.enablePan = walking === false
   controls.update()
   observer.observe(canvas)
-  if (landing) {
-    walk = createArenaWalk({ arena, landing, camera, canvas, scene, controls, failed })
+  if (typeof mode === 'function') {
+    controls.enabled = false
+    stopBenchmark = mode(scene, camera, renderer)
+  } else if (landing) {
+    walk = createArenaWalk({ scenery: scenery.group, arena, landing, camera, canvas, scene, controls, failed, training: mode })
     renderer.setAnimationLoop(time => {
       const delta = Math.max(0, Math.min(.05, (time - previous) / 1000))
 
@@ -74,6 +81,7 @@ export const createArenaStage = (canvas: HTMLCanvasElement, arena: Arena, landin
     observer.disconnect()
     controls.removeEventListener('change', render)
     controls.dispose()
+    stopBenchmark?.()
     walk?.dispose()
     scenery.dispose()
     sun.shadow.dispose()

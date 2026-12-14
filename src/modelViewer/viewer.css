@@ -40,3 +40,7 @@ footer input[type=range] { flex: 1; min-width: 100px; accent-color: #bcfa7b; }
 .module-tools { display: flex; flex-wrap: wrap; gap: 6px; }
 .module-tools select { min-width: 0; width: 11rem; flex: 1 1 8rem; }
 .module-tools button { color: #bcfa7b; }
+.pvp-arena { container-type: size; }
+.pvp-arena output { top: auto; }
+.pvp-arena .setting-slider { display: grid; gap: 6px; text-align: center; }
+.trial-info strong { color: #baff50; }

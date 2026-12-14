@@ -258,7 +258,7 @@ export const CanyonViewer = () => {
       </div>}
     </section>
     <footer>
-      {combat && <span>Клик по сцене — захват мыши · ЛКМ — огонь · ПКМ — ракета · R — перезарядка · WASD · Shift · Пробел</span>}
+      {combat && <span>Клик по сцене — захват мыши · ЛКМ — огонь · ПКМ — ракета · WASD · Shift · Пробел</span>}
       <div className="walk-tools" hidden={combat}>
         <button disabled={failed} onClick={() => walk(!onFoot)}>{onFoot ? 'Обзор' : 'Играть за Аргуса'}</button>
         <button onClick={() => {

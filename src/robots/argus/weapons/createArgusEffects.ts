@@ -78,6 +78,7 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
   let socket = 0
   let burstTime = 0
   let firing = false
+  let held = false
 
   const closestTarget = (ray: Ray, limit: number) => {
     let nearest = limit
@@ -198,8 +199,11 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
   }
 
   const endBurst = () => {
+    held = false
     firing = false
-    gun.pause()
+    if (automatic) {
+      gun.pause()
+    }
   }
 
   const bullet = () => {
@@ -209,6 +213,18 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
       }
       tracer.fire(bulletPoint)
       onShot?.(false)
+      if (firing === false) {
+        burstTime = 0
+        trigger(gun)
+      }
+      firing = automatic
+      if (ammo.getSnapshot().rounds === 0) {
+        firing = false
+        if (automatic) {
+          gun.pause()
+        }
+        trigger(reloadSound)
+      }
       return true
     }
     return false
@@ -221,8 +237,48 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
   }
 
   const silence = () => {
+    held = false
     firing = false
     pauseAudio()
+  }
+
+  const updateProjectiles = (delta: number) => {
+    for (const shot of shots) {
+      const { mesh, destination, direction, normal, hit } = shot
+
+      if (mesh.visible) {
+        const remaining = mesh.position.distanceTo(destination)
+        const travel = Math.min(remaining, FLIGHT_SPEED * delta)
+        const direct = duel.over ? undefined : closestTarget(flight.set(mesh.position, direction), travel + .001)
+
+        while (shot.trailDistance < travel) {
+          trailPoint.copy(mesh.position).addScaledVector(direction, shot.trailDistance - .65)
+          particles.trail(trailPoint)
+          shot.trailDistance += TRAIL_SPACING
+        }
+        shot.trailDistance -= travel
+        mesh.position.addScaledVector(direction, travel)
+        if (direct !== undefined) {
+          mesh.visible = false
+          normal.copy(direction).negate()
+          particles.explode(contact, normal, true)
+          trigger(impact, contact)
+          if ('absorb' in direct) {
+            direct.absorb('Rocket', contact)
+          } else {
+            damage('Rocket', direct.id)
+          }
+          trigger(armorHit)
+        } else if (travel >= remaining) {
+          mesh.visible = false
+          if (hit) {
+            particles.explode(destination, normal, true)
+            trigger(impact, destination)
+          }
+        }
+      }
+    }
+    particles.update(delta)
   }
 
   district.updateWorldMatrix(true, true)
@@ -250,12 +306,6 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
     get firing() {
       return firing
     },
-    reload() {
-      if (ammo.reload()) {
-        endBurst()
-        trigger(reloadSound)
-      }
-    },
     laser() {
       if (beam) {
         if (trace(bulletPoint, bulletNormal, undefined, 'Laser')) {
@@ -265,15 +315,10 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
       }
     },
     burst() {
-      if (bullet()) {
-        firing = automatic
-        burstTime = 0
-        trigger(gun)
-        return true
-      }
-      return false
+      held = automatic && camera !== undefined
+      return bullet()
     },
-    endBurst,
+    updateProjectiles, endBurst,
     launch() {
       const shot = shots.find(({ mesh }) => mesh.visible === false)
 
@@ -313,43 +358,10 @@ export const createArgusEffects = ({ duel, targets, ammo, scene, sensor, robot =
             endBurst()
           }
         }
+      } else if (held && ammo.getSnapshot().gunTime === 0) {
+        bullet()
       }
-      for (const shot of shots) {
-        const { mesh, destination, direction, normal, hit } = shot
-
-        if (mesh.visible) {
-          const remaining = mesh.position.distanceTo(destination)
-          const travel = Math.min(remaining, FLIGHT_SPEED * delta)
-          const direct = duel.over ? undefined : closestTarget(flight.set(mesh.position, direction), travel + .001)
-
-          while (shot.trailDistance < travel) {
-            trailPoint.copy(mesh.position).addScaledVector(direction, shot.trailDistance - .65)
-            particles.trail(trailPoint)
-            shot.trailDistance += TRAIL_SPACING
-          }
-          shot.trailDistance -= travel
-          mesh.position.addScaledVector(direction, travel)
-          if (direct !== undefined) {
-            mesh.visible = false
-            normal.copy(direction).negate()
-            particles.explode(contact, normal, true)
-            trigger(impact, contact)
-            if ('absorb' in direct) {
-              direct.absorb('Rocket', contact)
-            } else {
-              damage('Rocket', direct.id)
-            }
-            trigger(armorHit)
-          } else if (travel >= remaining) {
-            mesh.visible = false
-            if (hit) {
-              particles.explode(destination, normal, true)
-              trigger(impact, destination)
-            }
-          }
-        }
-      }
-      particles.update(delta)
+      updateProjectiles(delta)
     },
     dispose() {
       silence()

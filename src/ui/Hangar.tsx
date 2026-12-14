@@ -67,7 +67,7 @@ export const Hangar = ({ mode, asset, profile: { xp, badges, argus: { loadout, d
           <h3>Основное оружие · {name}</h3>
           <p>{damage} урона · {magazine} в магазине · до {AIM_METERS} м<br />
             {automatic ? 'Удерживай для очереди' : 'Один импульс за нажатие'} · интервал {interval.toLocaleString('ru')} с<br />
-            Перезарядка {RELOAD_SECONDS} с · Второе действие — ракеты</p>
+            Автоперезарядка {RELOAD_SECONDS} с · Второе действие — ракеты</p>
           <h3>Навесы　·　Энергия {ENERGY - balance} / {ENERGY}</h3>
           {duelCleared === false && <small>Освободи базу, чтобы открыть плечевые навесы.</small>}
           {MODULE_IDS.filter(id => blitzCleared || id !== 'Capacitor').map(id => {

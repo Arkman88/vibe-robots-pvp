@@ -1,4 +1,4 @@
-export type TouchAction = 'stick' | 'look' | 'fire' | 'rocket' | 'reload' | 'jump' | 'dash' | 'module'
+export type TouchAction = 'stick' | 'look' | 'fire' | 'rocket' | 'jump' | 'dash' | 'module'
 
 type Contact = {
   action: TouchAction
@@ -36,7 +36,7 @@ export const createTouchInput = () => {
           input.forward = -dy * scale
           return true
         }
-        if (action === 'look' || action === 'fire') {
+        if (action === 'look' || action === 'fire' || action === 'rocket') {
           input.yawDelta -= dx
           input.pitchDelta += dy
           contact.x = x

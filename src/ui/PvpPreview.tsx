@@ -17,13 +17,10 @@ type PreviewProps = {
   onSelect?: (rack: RackStyle) => void
 }
 
-export const PvpPreview = ({ loadout, onSelect }: PreviewProps) => {
+export const PvpPreview = ({ loadout: { active }, onSelect }: PreviewProps) => {
   const canvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<ReturnType<typeof createPreviewStage> | null>(null)
-  const [testing, setTesting] = useState(false)
   const [status, setStatus] = useState('Загрузка…')
-  const { active } = loadout
-  const equipment = loadout[active]
   const robot = ROBOTS.find(item => item.rack === active)
 
   useEffect(() => {
@@ -49,16 +46,6 @@ export const PvpPreview = ({ loadout, onSelect }: PreviewProps) => {
     }
   }, [robot])
 
-  useEffect(() => {
-    stage.current?.selectModules(equipment)
-  }, [equipment])
-
-  useEffect(() => {
-    if (stage.current) {
-      stage.current.playback.working = testing
-    }
-  }, [testing])
-
   return <>
     <div className="pvp-model">
       <canvas ref={canvas} aria-label={robot?.name} />
@@ -67,11 +54,6 @@ export const PvpPreview = ({ loadout, onSelect }: PreviewProps) => {
     {onSelect ? <div className="profile-robots" role="group" aria-label="Модель для арены PvP">
       {ROBOTS.map(({ rack, name }) => <button key={rack} aria-pressed={active === rack}
         onClick={() => onSelect(rack)}>{name}</button>)}
-    </div> : <div className="pvp-tools">
-      <button onClick={() => stage.current?.resetCamera()}>Сбросить камеру</button>
-      <button aria-pressed={testing} onClick={() => setTesting(!testing)}>
-        {testing ? 'Остановить тест' : 'Испытать навесы'}
-      </button>
-    </div>}
+    </div> : <button onClick={() => stage.current?.resetCamera()}>Сбросить камеру</button>}
   </>
 }

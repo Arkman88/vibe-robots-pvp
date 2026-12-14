@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 
-import { Box3, Group, Vector3 } from 'three'
+import { Box3, BoxGeometry, Group, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const hooks = registerHooks({
@@ -21,6 +21,21 @@ const { createPreviewPlayback } = await import('../src/modelViewer/createPreview
 const { createPreviewRack } = await import('../src/modelViewer/createPreviewRack.ts')
 const { previewModules, previewSlots } = await import('../src/modelViewer/previewModules.ts')
 const { loadArgusRack } = await import('../src/modelViewer/loadArgusRack.ts')
+
+const { loadArenaRobot } = await import('../src/modelViewer/loadArenaRobot.ts')
+const { arenas } = await import('../src/maps/pvp/arenas.ts')
+
+const { createTrainingGun } = await import('../src/combat/pvp/createTrainingGun.ts')
+const { createTrainingFire } = await import('../src/modelViewer/createTrainingFire.ts')
+const { createTrainingTrace } = await import('../src/modelViewer/createTrainingTrace.ts')
+
+const { createTrainingBots } = await import('../src/modelViewer/createTrainingBots.ts')
+const { createArenaScenery } = await import('../src/maps/pvp/createArenaScenery.ts')
+
+const { createHullTrial } = await import('../src/combat/pvp/createHullTrial.ts')
+const { createTrainingMovement } = await import('../src/modelViewer/createTrainingMovement.ts')
+const { createTrainingRockets } = await import('../src/modelViewer/createTrainingRockets.ts')
+const { createTrainingAudio } = await import('../src/modelViewer/createTrainingAudio.ts')
 
 hooks.deregister()
 for (const model of previewModels.filter(({ shots }) => shots)) {
@@ -656,4 +671,736 @@ test('mounted weapons emit only when active and release their effects on replace
     assert.equal(group.children.length, 1)
   }
   rack.dispose()
+})
+
+for (const { rack } of previewModels.filter(({ rack }) => rack)) {
+  test(rack + ' высаживается с навесами и освобождает сцену', async () => {
+    const world = new Scene()
+    const loader = { loadAsync: loadDebrisAsset }
+    const equipment = ['Vulcan', '', 'Hornet']
+
+    for (const { starts } of arenas) {
+      const [landing] = starts
+      const robot = await loadArenaRobot(loader, world, landing, rack, equipment)
+      const { scene } = robot
+      const { position } = scene
+
+      world.add(scene)
+      assert.equal(position.y, landing.launch.y)
+      for (let frame = 0; frame < 120; frame++) {
+        robot.update(1 / 60)
+      }
+      assert.ok(robot.landed)
+      assert.ok(position.distanceTo(new Vector3(landing.x, 0, landing.z)) < .001)
+      assert.ok(scene.getObjectByName('Mount_L').children.length > 0)
+      assert.ok(scene.getObjectByName('Mount_R').children.length > 0)
+      position.x += .05
+      robot.update(1 / 60, .05)
+      assert.ok(Math.abs(position.x - landing.x - .05) < .001)
+      robot.dispose()
+      assert.equal(world.children.length, 0)
+    }
+  })
+}
+
+test('5×5 одновременно активирует 30 эффектов и выгружает все модели', async () => {
+  const world = new Scene()
+  const loader = { loadAsync: loadDebrisAsset }
+  const team = ['argus', 'spectre', 'titan', 'spectre', 'argus']
+  const robots = await Promise.all([...team, ...team].map(style =>
+    loadArenaRobot(loader, world, undefined, style, ['Vulcan', 'Prism', 'Hornet'])
+  ))
+
+  for (const robot of robots) {
+    world.add(robot.scene)
+    robot.scene.position.set(1, 6, 3)
+    robot.update(.05, .1, true)
+    assert.equal(robot.scene.position.y, 6)
+  }
+  assert.equal(world.children.filter(({ name }) => name === 'ModuleFX').length, 30)
+  for (const robot of robots) {
+    robot.dispose()
+  }
+  assert.equal(world.children.length, 0)
+})
+
+test('Прицел учитывает ближнюю живую цель, дальность и укрытия между камерой, корпусом и целью', () => {
+  const scenery = new Group()
+  const trace = createTrainingTrace(scenery)
+  const eye = new Vector3(0, 6, -4)
+  const body = new Vector3(0, 2, 0)
+  const muzzle = new Vector3(0, 2, 2)
+  const direction = new Vector3(0, 2, 20).sub(eye).normalize()
+  const near = { box: new Box3(new Vector3(-1, 0, 19), new Vector3(1, 4, 21)), health: 1 }
+  const far = { box: new Box3(new Vector3(-1, 0, 24), new Vector3(1, 4, 26)), health: 1 }
+  const wall = new Mesh(new BoxGeometry(4, 3, .5))
+  const focus = () => trace.focus([far, near], eye, direction, body)
+  const shoot = () => trace.shoot([far, near], eye, direction, body, muzzle)
+
+  assert.equal(focus(), near)
+  assert.equal(trace.focus([near], eye, new Vector3(1, 0, 0), body), undefined)
+  assert.equal(shoot(), near)
+  near.health = 0
+  assert.equal(focus(), far)
+  assert.equal(shoot(), far)
+  far.box.translate(new Vector3(0, 0, 35))
+  far.box.getCenter(direction).sub(eye).normalize()
+  assert.equal(focus(), far)
+  far.box.translate(new Vector3(0, 0, 35))
+  far.box.getCenter(direction).sub(eye).normalize()
+  assert.equal(focus(), undefined)
+  assert.equal(shoot(), undefined)
+  near.health = 1
+  near.box.getCenter(direction).sub(eye).normalize()
+  scenery.add(wall)
+  for (const z of [1, 8, 18]) {
+    wall.position.set(0, 1.5, z)
+    wall.updateMatrixWorld()
+    assert.equal(shoot(), undefined)
+    assert.ok(trace.destination.z <= z)
+    if (z === 18) {
+      assert.equal(focus(), undefined)
+    }
+  }
+  wall.geometry.dispose()
+  wall.material.dispose()
+})
+
+test('Мишени всех трёх корпусов получают хитбокс и освобождают обломки вместе с навесами', async () => {
+  const loader = { loadAsync: loadDebrisAsset }
+  const world = new Scene()
+
+  for (const style of ['argus', 'spectre', 'titan']) {
+    const robot = await loadArenaRobot(loader, world, arenas[0].starts[1], style, ['Boost', 'Dome', 'Hornet'], true)
+    const { scene, bounds } = robot
+
+    world.add(scene)
+    robot.update(2)
+    scene.updateMatrixWorld()
+    assert.ok(bounds.containsPoint(new Vector3(0, 1.5, 0)))
+    assert.ok(bounds.max.y < 6)
+    robot.destroy()
+    robot.update(.1)
+    assert.equal(scene.visible, false)
+    assert.ok(world.children.some(child => child.visible && child.position.equals(scene.position)))
+    robot.update(3)
+    robot.dispose()
+    assert.equal(world.children.length, 0)
+  }
+})
+
+test('Огонь по центру камеры из трёх моделей с перезарядкой до уничтожения Spectre', async () => {
+  const loader = { loadAsync: loadDebrisAsset }
+  const scene = new Scene()
+  const scenery = new Group()
+  const camera = new PerspectiveCamera(58, 1, .15, 500)
+
+  camera.position.set(0, 8, -8)
+  camera.lookAt(0, 1.5, 20)
+  camera.updateMatrixWorld()
+  for (const active of ['argus', 'titan', 'spectre']) {
+    const player = await loadArenaRobot(loader, scene, undefined, active, [], true)
+    const opponent = await loadArenaRobot(loader, scene, undefined, 'spectre', [], true)
+    let hud
+    const run = () => {
+      const gun = createTrainingGun()
+      const combat = createTrainingFire({
+        scene, scenery, camera, gun, player, opponents: [opponent],
+        report(next) {
+          hud = next
+        }
+      })
+
+      gun.press()
+      for (let i = 0; i < 1800 && hud.remaining > 0; i++) {
+        combat.update(1 / 60)
+      }
+      assert.equal(hud.remaining, 0, active)
+      assert.equal(hud.ammo.getSnapshot().rounds, 0)
+      assert.equal(opponent.scene.visible, false)
+      combat.dispose()
+    }
+
+    scene.add(player.scene, opponent.scene)
+    opponent.scene.position.z = 20
+    scene.updateMatrixWorld()
+    run()
+    opponent.dispose()
+    player.dispose()
+    assert.equal(scene.children.length, 0)
+  }
+
+})
+
+for (const arena of arenas) {
+  test(arena.name + ' — четыре бота преследуют и уничтожают игрока, затем бой останавливается', async () => {
+    const scene = new Scene()
+    const scenery = createArenaScenery(arena)
+    const loader = { loadAsync: loadDebrisAsset }
+    const styles = ['argus', 'spectre', 'titan', 'argus', 'spectre']
+    const robots = await Promise.all(styles.map((style, index) =>
+      loadArenaRobot(loader, scene, arena.starts[index], style, [], true)
+    ))
+    const [player, ...opponents] = robots
+    const run = () => {
+      const camera = new PerspectiveCamera()
+      let hud
+      const combat = createTrainingFire({
+        scene, scenery: scenery.group, camera, gun: createTrainingGun(), player, opponents,
+        report(next) {
+          hud = next
+        }
+      })
+      const bots = createTrainingBots(arena, scene, scenery.group, combat)
+      const tick = () => {
+        player.update(.05)
+        bots.update(.05)
+        combat.update(.05)
+      }
+
+      assert.equal(hud.hp, 1000)
+      assert.deepEqual(hud.slots, [])
+      for (let i = 0; i < 2400 && combat.playing(); i++) {
+        tick()
+      }
+      assert.ok(combat.targets.some(({ kit }) => kit.slots.length > 0))
+      assert.equal(hud.hp, 0)
+      assert.equal(player.scene.visible, false)
+      assert.equal(hud.remaining, 4)
+      for (const [index, robot] of opponents.entries()) {
+        const { x, z } = arena.starts[index + 1]
+        const { position } = robot.scene
+        const final = position.clone()
+
+        assert.ok(Math.hypot(position.x - x, position.z - z) > 3)
+        tick()
+        assert.ok(position.equals(final))
+      }
+      bots.dispose()
+      combat.dispose()
+    }
+
+    try {
+      scene.add(scenery.group)
+      for (const robot of robots) {
+        scene.add(robot.scene)
+        robot.update(2)
+      }
+      scene.updateMatrixWorld()
+      run()
+    } finally {
+      for (const robot of robots) {
+        robot.dispose()
+      }
+      scenery.dispose()
+      scenery.group.removeFromParent()
+    }
+    assert.equal(scene.children.length, 0)
+  })
+}
+
+test('Огонь бота учитывает уход игрока с линии огня, союзника и укрытие', () => {
+  const scenery = new Group()
+  const trace = createTrainingTrace(scenery)
+  const body = new Vector3(0, 2, 0)
+  const muzzle = new Vector3(0, 2, 2)
+  const aim = new Vector3(0, 2, 15)
+  const player = { box: new Box3(new Vector3(-1, 0, 14), new Vector3(1, 4, 16)), health: 100 }
+  const ally = { box: new Box3(new Vector3(-1, 0, 8), new Vector3(1, 4, 10)), health: 100 }
+  const wall = new Mesh(new BoxGeometry(6, 6, 1))
+  const shoot = () => trace.direct([player, ally], body, muzzle, aim)
+
+  assert.equal(shoot(), ally)
+  ally.health = 0
+  assert.equal(shoot(), player)
+  player.box.translate(new Vector3(3, 0, 0))
+  assert.equal(shoot(), undefined)
+  player.box.translate(new Vector3(-3, 0, 0))
+  scenery.add(wall)
+  wall.position.set(0, 3, 5)
+  scenery.updateMatrixWorld()
+  assert.equal(trace.visible(body, aim), false)
+  assert.equal(shoot(), undefined)
+  wall.geometry.dispose()
+  wall.material.dispose()
+})
+
+test('PvP · прыжок и рывок Argus, откат и приземление с открытым меню', async () => {
+  const scene = new Scene()
+  const player = await loadArenaRobot({ loadAsync: loadDebrisAsset }, scene, undefined, 'argus', [], true)
+  const actions = new Set(['jump'])
+  const effects = []
+  const arena = { radius: 50, halfDepth: 50, blocks: [] }
+  const movement = createTrainingMovement(scene, arena, player, { actions, keys: new Set() },
+    { playEffect: name => effects.push(name) })
+  const step = new Vector3()
+  const advance = (count, menu = false) => {
+    for (let i = 0; i < count; i++) {
+      movement.update(.01, step, 0, 3.5, menu)
+    }
+  }
+
+  advance(54)
+  assert.ok(Math.abs(player.scene.position.y - 1.5) < .001)
+  advance(66, true)
+  assert.ok(Math.abs(player.scene.position.y) < .001)
+  actions.add('dash')
+  advance(50)
+  actions.add('dash')
+  advance(60)
+  assert.ok(Math.abs(player.scene.position.z + 5) < .001)
+  assert.ok(movement.cooldown > 2)
+  assert.deepEqual(effects, ['jump', 'landing', 'dash'])
+  movement.dispose()
+  player.dispose()
+  assert.equal(scene.children.length, 0)
+})
+
+test('PvP · ракеты с трёх корпусов, задержка попадания, стена, звук и восстановление боекомплекта', async t => {
+  const original = globalThis.Audio
+  const played = []
+  const loader = { loadAsync: loadDebrisAsset }
+  const scene = new Scene()
+  const camera = new PerspectiveCamera(58, 1, .15, 500)
+
+  globalThis.Audio = class {
+    constructor(url) {
+      this.url = url
+    }
+    async play() {
+      played.push(this.url)
+    }
+    pause() {}
+  }
+  t.after(() => {
+    if (original) {
+      globalThis.Audio = original
+    } else {
+      delete globalThis.Audio
+    }
+  })
+  camera.position.set(0, 8, -8)
+  camera.lookAt(0, 1.5, 20)
+  camera.updateMatrixWorld()
+  for (const style of ['argus', 'spectre', 'titan']) {
+    const player = await loadArenaRobot(loader, scene, undefined, style, [], true)
+    const enemy = await loadArenaRobot(loader, scene, undefined, 'spectre', [], true)
+    const scenery = new Group()
+    const gun = createTrainingGun()
+    const audio = createTrainingAudio({ sound: true, effectsVolume: .5 }, [style, 'spectre'])
+    const wall = new Mesh(new BoxGeometry(12, 12, 2))
+
+    scene.add(player.scene, enemy.scene)
+    enemy.scene.position.z = 20
+    scene.updateMatrixWorld()
+    const combat = createTrainingFire({ scene, scenery, player, opponents: [enemy], gun, camera, audio, report() {} })
+    const rockets = createTrainingRockets(scene, scenery, camera, gun.ammo, combat)
+    const target = combat.targets[0]
+    const initial = target.health
+    const advance = delta => {
+      combat.update(delta)
+      rockets.updateProjectiles(delta)
+    }
+
+    rockets.launch()
+    advance(.1)
+    assert.equal(target.health, initial)
+    advance(.9)
+    assert.equal(target.health, initial - 22, style)
+    assert.ok(played.some(url => url.endsWith('missile-launch.ogg')))
+    assert.ok(played.some(url => url.endsWith('missile-impact.ogg')))
+    wall.position.z = 10
+    scenery.add(wall)
+    scenery.updateMatrixWorld()
+    for (let i = 0; i < 5; i++) {
+      rockets.launch()
+    }
+    advance(3)
+    assert.equal(target.health, initial - 22)
+    assert.equal(gun.ammo.getSnapshot().rocketTime, 2)
+    advance(2)
+    assert.equal(gun.ammo.getSnapshot().rockets, 6)
+    wall.geometry.dispose()
+    wall.material.dispose()
+    rockets.dispose()
+    combat.dispose()
+    audio.dispose()
+    player.dispose()
+    enemy.dispose()
+    assert.equal(scene.children.length, 0)
+  }
+})
+
+test('PvP · громкость меняется во время очереди и сохраняет затухание звука', t => {
+  const original = globalThis.Audio
+  const tracks = []
+
+  globalThis.Audio = class {
+    async play() {
+      tracks.push(this)
+    }
+    pause() {}
+  }
+  t.after(() => {
+    if (original) {
+      globalThis.Audio = original
+    } else {
+      delete globalThis.Audio
+    }
+  })
+  const audio = createTrainingAudio({ sound: true, effectsVolume: 1 }, ['argus', 'spectre'])
+  const rocket = new Audio()
+
+  rocket.volume = .7
+  audio.burst(0, 0)
+  audio.burst(1, 8)
+  audio.playEffect('jump')
+  audio.play(rocket)
+  const initial = tracks.map(track => track.volume)
+
+  assert.ok(initial[0] > initial[1])
+  audio.configure({ sound: false, effectsVolume: 1 })
+  audio.playEffect('landing')
+  assert.deepEqual(tracks.map(track => track.volume), [0, 0, 0, 0])
+  audio.configure({ sound: true, effectsVolume: .25 })
+  assert.deepEqual(tracks.map(track => track.volume), initial.map(volume => volume * .25))
+  audio.dispose()
+})
+
+for (const style of ['spectre', 'titan', 'argus']) {
+  test('Полигон · ' + style + ' · ходьба, Shift, огонь по Argus и ответный урон', async t => {
+    const scene = new Scene()
+    const loader = { loadAsync: loadDebrisAsset }
+    const player = await loadArenaRobot(loader, scene, undefined, style, [], true)
+    const opponent = await loadArenaRobot(loader, scene, undefined, 'argus', [], true)
+    const camera = new PerspectiveCamera(58, 1, .15, 500)
+    const arena = { radius: 50, halfDepth: 50, blocks: [] }
+    const trial = createHullTrial(style)
+    const gun = createTrainingGun(1 / trial.weapon.rate)
+    const input = { keys: new Set(['KeyW']), actions: new Set() }
+    const movement = createTrainingMovement(scene, arena, player, input, { playEffect() {} }, true)
+    const step = new Vector3()
+    const dt = 1 / 60
+    const offset = new Vector3(0, 6, -8)
+    const speed = { spectre: 4.2, titan: 2.8, argus: 3.5 }[style]
+
+    scene.add(player.scene, opponent.scene)
+    opponent.scene.position.z = 32
+    scene.updateMatrixWorld()
+    const combat = createTrainingFire({
+      ability: movement.ability, trial, scene, scenery: new Group(), camera, gun, player, opponents: [opponent], report() {}
+    })
+    const enemy = combat.targets[0]
+    const advance = () => {
+      movement.update(dt, step, Math.PI, speed, false)
+      combat.pilot.sync()
+      camera.position.copy(player.scene.position).add(offset)
+      camera.lookAt(enemy.body)
+      camera.updateMatrixWorld()
+      combat.update(dt)
+    }
+
+    for (let i = 0; i < 120; i++) {
+      advance()
+    }
+    const walked = player.scene.position.z
+    const initial = combat.pilot.health
+
+    assert.ok(Math.abs(walked - speed * 1.825) < .001)
+    input.actions.add('dash')
+    gun.press()
+    for (let i = 0; i < 60; i++) {
+      advance()
+    }
+    const distance = player.scene.position.z - walked
+
+    assert.equal(1000 - enemy.health, { spectre: 45, titan: 35, argus: 40 }[style])
+    combat.hitPlayer(combat.pilot.body, enemy.kit)
+    assert.equal(initial - combat.pilot.health, style === 'titan' ? 2 : 4)
+    if (style === 'spectre') {
+      assert.ok(distance >= 6)
+    }
+    if (style === 'titan') {
+      assert.ok(distance < 1.4)
+    }
+    t.diagnostic(style + ' · 2 с ходьбы ' + walked.toFixed(2) + ' м · 1 с с Shift ' + distance.toFixed(2) + ' м · ' + trial.summary())
+    input.keys.clear()
+    let frames = 60
+
+    for (; frames < 3660 && combat.playing(); frames++) {
+      advance()
+    }
+    assert.equal(enemy.health, 0)
+    t.diagnostic(style + ' · до уничтожения Argus ' + (frames * dt).toFixed(2) + ' с')
+    assert.equal(movement.ability?.active ?? 0, 0)
+    assert.equal(movement.ability?.cooldown ?? 0, 0)
+    assert.equal(movement.ability?.damageFactor ?? 1, 1)
+    movement.dispose()
+    combat.dispose()
+    player.dispose()
+    opponent.dispose()
+    assert.equal(scene.children.length, 0)
+  })
+}
+
+for (const arena of arenas) {
+  for (const style of ['spectre', 'titan']) {
+    test('Полигон · ' + arena.name + ' · ' + style + ' против четырёх ботов без модулей', async t => {
+      const scene = new Scene()
+      const scenery = createArenaScenery(arena)
+      const loader = { loadAsync: loadDebrisAsset }
+      const robots = await Promise.all([style, 'spectre', 'titan', 'argus', 'spectre'].map((hull, index) =>
+        loadArenaRobot(loader, scene, arena.starts[index], hull, [], true)))
+      const [player, ...opponents] = robots
+      const trial = createHullTrial(style)
+      const camera = new PerspectiveCamera()
+      const gun = createTrainingGun(1 / trial.weapon.rate)
+      const input = { keys: new Set(['KeyW']), actions: new Set() }
+      const movement = createTrainingMovement(scene, arena, player, input, { playEffect() {} }, true)
+      const step = new Vector3()
+      const offset = new Vector3()
+      const dt = .05
+      const run = () => {
+        const combat = createTrainingFire({
+          ability: movement.ability, trial, scene, scenery: scenery.group, camera, gun, player, opponents, report() {}
+        })
+        const bots = createTrainingBots(arena, scene, scenery.group, combat)
+        const { pilot, targets } = combat
+        const trace = createTrainingTrace(scenery.group)
+        let yaw = arena.starts[0].launch.angle + Math.PI
+        let distance = 0
+        let activated = false
+
+        gun.press()
+        for (let frame = 0; frame < 600 && combat.playing(); frame++) {
+          const enemy = targets.find(target => target.health > 0 && trace.visible(pilot.body, target.body))
+
+          if (enemy) {
+            offset.subVectors(pilot.body, enemy.body)
+            yaw = Math.atan2(offset.x, offset.z)
+            if (activated === false && offset.length() < 25) {
+              input.actions.add('dash')
+              activated = true
+            }
+          }
+          input.keys.clear()
+          input.keys.add(enemy ? 'KeyD' : 'KeyW')
+          movement.update(dt, step, yaw, pilot.stats.walkMps, false)
+          distance += step.length()
+          bots.update(dt)
+          camera.position.copy(pilot.body)
+          camera.position.y += .5
+          if (enemy) {
+            camera.lookAt(enemy.body)
+          }
+          combat.update(dt)
+        }
+        t.diagnostic(style + ' · ' + arena.name + ' · ' + distance.toFixed(1) + ' м · ' + trial.summary() + ' · осталось ' + pilot.health)
+        assert.ok(distance > 5)
+        assert.ok(activated)
+        assert.ok(targets.some(target => target.health < target.stats.hp))
+        assert.ok([pilot, ...targets].every(fighter => fighter.kit.slots.length === 0))
+        bots.dispose()
+        combat.dispose()
+      }
+
+      scene.add(scenery.group)
+      for (const robot of robots) {
+        scene.add(robot.scene)
+        robot.update(2)
+      }
+      scene.updateMatrixWorld()
+      run()
+      movement.dispose()
+      for (const robot of robots) {
+        robot.dispose()
+      }
+      scenery.dispose()
+      scenery.group.removeFromParent()
+      assert.equal(scene.children.length, 0)
+    })
+  }
+}
+
+test('Titan в обычном PvP · броня на Shift уменьшает весь урон и учитывает откат', async () => {
+  const scene = new Scene()
+  const loader = { loadAsync: loadDebrisAsset }
+  const player = await loadArenaRobot(loader, scene, undefined, 'titan', [], true)
+  const opponent = await loadArenaRobot(loader, scene, undefined, 'argus', [], true)
+  const arena = { radius: 50, halfDepth: 50, blocks: [] }
+  const actions = new Set(['dash'])
+  const sounds = []
+  const step = new Vector3()
+  const movement = createTrainingMovement(scene, arena, player, { actions, keys: new Set() },
+    { playEffect: name => sounds.push(name) })
+  const combat = createTrainingFire({
+    ability: movement.ability, scene, scenery: new Group(), camera: new PerspectiveCamera(),
+    gun: createTrainingGun(), player, opponents: [opponent], report() {}
+  })
+  const { pilot, targets } = combat
+  const attack = () => combat.hitPlayer(step, targets[0].kit)
+  const advance = count => {
+    for (let i = 0; i < count; i++) {
+      movement.update(.05, step, 0, 2.8, false)
+    }
+  }
+
+  targets[0].kit.collect('weapon', () => 0)
+  targets[0].kit.select(2)
+  targets[0].kit.updateWeapons(.1, true)
+  advance(1)
+  attack()
+  attack()
+  assert.equal(pilot.health, 1250 - 3)
+  advance(59)
+  actions.add('dash')
+  advance(1)
+  attack()
+  assert.equal(pilot.health, 1250 - 6)
+  assert.deepEqual(sounds, ['guard'])
+  advance(119)
+  actions.add('dash')
+  advance(1)
+  assert.deepEqual(sounds, ['guard', 'guard'])
+  movement.dispose()
+  combat.dispose()
+  player.dispose()
+  opponent.dispose()
+})
+
+test('PvP · шаги и сервопривод Argus, дистанция бота, отдельное включение брони', t => {
+  const original = globalThis.Audio
+  const played = []
+
+  globalThis.Audio = class {
+    constructor(url) {
+      this.url = url
+    }
+    async play() {
+      played.push(this)
+    }
+    pause() {
+      this.paused = true
+    }
+  }
+  t.after(() => {
+    if (original) {
+      globalThis.Audio = original
+    } else {
+      delete globalThis.Audio
+    }
+  })
+  const audio = createTrainingAudio({ sound: true, effectsVolume: 1 }, ['argus', 'spectre'])
+
+  audio.playEffect('step', 3)
+  audio.botStep(0, 2, 8)
+  audio.turn(.4, .05)
+  audio.playEffect('guard')
+  assert.deepEqual(played.map(track => track.url.split('/').pop()), ['steps.ogg', 'steps.ogg', 'torso-turn.ogg', 'guard.ogg'])
+  assert.equal(played[3].url, '/assets/titan/guard.ogg')
+  assert.equal(played[0].playbackRate, 3)
+  assert.equal(played[0].currentTime, .5)
+  assert.equal(played[1].volume, played[0].volume / 2)
+  assert.equal(played[2].loop, true)
+  audio.configure({ sound: false, effectsVolume: 1 })
+  assert.ok(played[2].paused)
+  audio.dispose()
+  assert.ok(played.every(track => track.paused))
+})
+
+test('PvP · очередь Spectre следует темпу корпуса, Titan играет отдельные импульсы', t => {
+  const original = globalThis.Audio
+  const played = []
+
+  globalThis.Audio = class {
+    constructor(url) {
+      this.url = url
+    }
+    async play() {
+      played.push(this)
+    }
+    pause() {
+      this.paused = true
+    }
+  }
+  t.after(() => {
+    if (original) {
+      globalThis.Audio = original
+    } else {
+      delete globalThis.Audio
+    }
+  })
+  const audio = createTrainingAudio({ sound: true, effectsVolume: 1 }, ['spectre', 'spectre', 'titan', 'argus'], 15)
+
+  audio.burst(0, 0)
+  audio.burst(0, 0)
+  audio.burst(1, 8)
+  audio.burst(2, 8)
+  audio.burst(2, 8)
+  audio.burst(3, 0)
+  assert.deepEqual(played.map(track => track.url), [
+    '/assets/spectre/burst.ogg', '/assets/spectre/burst.ogg', '/assets/titan/shot.ogg',
+    '/assets/titan/shot.ogg', '/assets/nvidra-argus/machine-gun.ogg'
+  ])
+  assert.equal(played[0].playbackRate, 15 / 11)
+  assert.equal(played[1].playbackRate, 10 / 11)
+  assert.equal(played[2].loop, false)
+  assert.notEqual(played[2], played[3])
+  audio.update(.25)
+  assert.ok(played[0].paused)
+  audio.dispose()
+  assert.ok(played.every(track => track.paused))
+})
+
+test('PvP · выбранный навес заменяет ЛКМ, ракета остаётся независимой, дальность ограничена', async () => {
+  const scene = new Scene()
+  const loader = { loadAsync: loadDebrisAsset }
+  const player = await loadArenaRobot(loader, scene, undefined, 'argus', [], true)
+  const opponent = await loadArenaRobot(loader, scene, undefined, 'titan', [], true)
+  const gun = createTrainingGun()
+  const camera = new PerspectiveCamera(58, 1, .15, 500)
+  const combat = createTrainingFire({
+    scene, scenery: new Group(), camera, gun, player, opponents: [opponent], report() {}
+  })
+  const { pilot, targets: [enemy] } = combat
+  const setup = z => {
+    opponent.scene.position.z = z
+    scene.updateMatrixWorld()
+    enemy.sync()
+    camera.position.set(0, 6, -8)
+    camera.lookAt(enemy.body)
+    camera.updateMatrixWorld()
+  }
+
+  scene.add(player.scene, opponent.scene)
+  for (let i = 0; i < 3; i++) {
+    pilot.kit.collect('weapon', () => 0)
+  }
+  await player.equip(pilot.kit.slots)
+  setup(20)
+  gun.press()
+  combat.update(.1)
+  assert.equal(enemy.health, 1246)
+  pilot.kit.select(2)
+  combat.update(.1)
+  assert.equal(enemy.health, 1243)
+  combat.rocketHit(0)
+  assert.equal(enemy.health, 1221)
+  setup(45)
+  combat.update(.1)
+  assert.equal(enemy.health, 1221)
+  assert.equal(pilot.kit.snapshot()[0].ammo.rounds, 38)
+  pilot.kit.select(4)
+  for (let i = 0; i < 10; i++) {
+    combat.update(.1)
+  }
+  assert.equal(enemy.health, 1091)
+  assert.equal(gun.ammo.getSnapshot().rounds, 49)
+  pilot.kit.select(1)
+  combat.update(.1)
+  assert.equal(enemy.health, 1087)
+  combat.dispose()
+  player.dispose()
+  opponent.dispose()
+  assert.equal(scene.children.length, 0)
 })

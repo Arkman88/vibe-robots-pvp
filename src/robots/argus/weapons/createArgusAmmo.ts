@@ -37,7 +37,7 @@ export const createArgusAmmo = () => {
       cooldown = 0
       rounds = saved?.rounds ?? PRIMARY_WEAPONS[weapon].magazine
       rockets = saved?.rockets ?? ROCKETS
-      reload = saved?.gunTime ?? 0
+      reload = saved?.gunTime || (rounds === 0 ? RELOAD_SECONDS : 0)
       refill = saved?.rocketTime ?? 0
       publish()
     },
@@ -52,14 +52,9 @@ export const createArgusAmmo = () => {
           cooldown = PRIMARY_WEAPONS[weapon].interval
         }
         rounds--
-        publish()
-        return true
-      }
-      return false
-    },
-    reload() {
-      if (rounds < PRIMARY_WEAPONS[weapon].magazine && reload === 0) {
-        reload = RELOAD_SECONDS
+        if (rounds === 0) {
+          reload = RELOAD_SECONDS
+        }
         publish()
         return true
       }
