@@ -28,7 +28,7 @@ type SessionOptions = PatrolOptions & {
 export const createPatrolSession = ({ scene, camera, bounds, terrain, labels, report, sensor, campaign }: SessionOptions) => {
   const battle = createCanyonBattle(bounds, campaign)
   const { targets, boss } = battle
-  const stream = createSentryStream({ scene, camera, bounds, labels, targets })
+  const stream = createSentryStream({ scene, camera, bounds, labels, groups: battle.groups, targets })
   const ammo = campaign?.ammo ?? createArgusAmmo()
   const ring = new Mesh(new RingGeometry(2.8, 3, 40), new MeshBasicMaterial({ color: 0x56ffdc, side: DoubleSide }))
   const medic = new Mesh(ring.geometry, new MeshBasicMaterial({ color: 0x8fff60, side: DoubleSide }))

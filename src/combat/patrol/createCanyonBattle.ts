@@ -201,15 +201,7 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, difficulty 
           const { members } = squad
           const near = members.some(unit => unit.home.distanceToSquared(player) < 36 ** 2)
 
-          if (!near) {
-            if (squad.alert) {
-              squad.alert = false
-              for (const unit of members) {
-                unit.charge = 0
-                unit.replan = 0
-              }
-            }
-          } else if (!squad.alert) {
+          if (near && squad.alert === false) {
             const detected = members.some(unit => unit.deployed && unit.ready && unit.hp > 0 &&
               (unit.hammer || (unit.position.distanceToSquared(player) <= (unit.role === 'sniper' ? 27 : 15) ** 2 &&
                 bounds.clearPath(unit.position, player))))
@@ -225,7 +217,7 @@ export const createCanyonBattle = (bounds: Bounds, { maxHp = MAX_HP, difficulty 
 
             if (unit.deployed && unit.ready && unit.hp > 0) {
               const distance = position.distanceTo(player)
-              const fighting = squad.alert && home.distanceToSquared(player) <= 38 ** 2
+              const fighting = squad.alert
               const visible = fighting && bounds.clearPath(position, player)
               const reach = role === 'sniper' ? 20 : stats.reach * .8
 

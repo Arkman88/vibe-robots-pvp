@@ -1,7 +1,5 @@
 .module-hud {
-  position: absolute;
-  bottom: max(92px, calc(env(safe-area-inset-bottom) + 92px));
-  left: 3%;
+  margin-bottom: 6px;
   color: #94e9ff;
   background: #0c171eeb;
   padding: 8px 12px;
@@ -11,9 +9,9 @@
   pointer-events: none;
 }
 .touch-mode .module-hud {
-  bottom: auto;
-  left: var(--edge-left);
-  top: calc(var(--top) + 52px);
+  margin: 0;
+  padding: 3px 6px;
+  text-align: center;
   font-size: 11px;
 }
 .touch-mode .module-action {

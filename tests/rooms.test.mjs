@@ -609,3 +609,32 @@ test('Комнаты · повтор только по согласию обои
   assert.equal(again.room.members.some(member => member.ready), false)
   assert.equal(again.room.members.length, 2)
 })
+
+test('бот переключается на ближайшего живого противника', () => {
+  const match = createMatch({ ...arenas[0], blocks: [] }, [
+    { id: 'bot', seat: 0, team: 1, bot: true, style: 'argus' },
+    { id: 'A', seat: 1, team: 2, bot: false, style: 'argus' },
+    { id: 'B', seat: 2, team: 2, bot: false, style: 'argus' }
+  ], 1)
+  const [bot, first, second] = match.players
+
+  bot.position.set(0, 0, 0)
+  first.position.set(8, 0, 0)
+  second.position.set(-16, 0, 0)
+  for (const player of match.players) {
+    player.sync()
+  }
+  match.update()
+  assert.ok(bot.aim.x > 0)
+  first.position.x = 22
+  first.sync()
+  for (let i = 0; i < 9; i++) {
+    match.update()
+  }
+  assert.ok(bot.aim.x < 0)
+  second.state.hit(10000)
+  for (let i = 0; i < 9; i++) {
+    match.update()
+  }
+  assert.ok(bot.aim.x > 0)
+})

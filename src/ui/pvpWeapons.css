@@ -55,14 +55,15 @@
   accent-color: #60eaff;
 }
 .pvp-arena .pvp-loot:empty { display: none; }
-.pvp-arena.touch-mode { --stick-size: calc(2.3 * var(--unit) * 1.2); }
-.pvp-arena.touch-mode .touch-stick {
+.combat-panel { --signal: #baff50; }
+:is(.pvp-arena, .combat-panel).touch-mode { --stick-size: calc(2.3 * var(--unit) * 1.2); }
+:is(.pvp-arena, .combat-panel).touch-mode .touch-stick {
   left: var(--edge-left);
   width: var(--stick-size);
 }
 .pvp-arena.touch-mode .pvp-bar { left: var(--edge-left); top: var(--top); }
 .pvp-arena.touch-mode .pvp-bar button { min-height: 44px; }
-.pvp-arena.touch-mode .duel-health {
+:is(.pvp-arena, .combat-panel).touch-mode .duel-health {
   left: 50%;
   transform: translateX(-50%);
   top: auto;
@@ -81,8 +82,8 @@
   transform: none;
   pointer-events: auto;
 }
-.pvp-arena.touch-mode .duel-health .robot-name { display: none; }
-.pvp-arena.touch-mode .duel-health label {
+:is(.pvp-arena, .combat-panel).touch-mode .duel-health .robot-name { display: none; }
+:is(.pvp-arena, .combat-panel).touch-mode .duel-health label {
   display: flex;
   align-items: center;
   padding: 1px 5px;
@@ -92,7 +93,7 @@
   border-radius: 3px;
   overflow: hidden;
 }
-.pvp-arena.touch-mode .duel-health label b {
+:is(.pvp-arena, .combat-panel).touch-mode .duel-health label b {
   order: 1;
   min-width: 11ch;
   margin-left: 5px;
@@ -100,7 +101,7 @@
   white-space: nowrap;
   font-size: 10px;
 }
-.pvp-arena.touch-mode .duel-health label progress {
+:is(.pvp-arena, .combat-panel).touch-mode .duel-health label progress {
   flex: 1;
   min-width: 0;
   appearance: none;
@@ -109,9 +110,9 @@
   margin: 0;
   background: #091923e8;
 }
-.pvp-arena.touch-mode .duel-health label progress::-webkit-progress-bar { background: #091923e8; }
-.pvp-arena.touch-mode .duel-health label progress::-webkit-progress-value { background: var(--signal); }
-.pvp-arena.touch-mode .duel-health label progress::-moz-progress-bar { background: var(--signal); }
+:is(.pvp-arena, .combat-panel).touch-mode .duel-health label progress::-webkit-progress-bar { background: #091923e8; }
+:is(.pvp-arena, .combat-panel).touch-mode .duel-health label progress::-webkit-progress-value { background: var(--signal); }
+:is(.pvp-arena, .combat-panel).touch-mode .duel-health label progress::-moz-progress-bar { background: var(--signal); }
 .touch-mode .pvp-ability {
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -139,11 +140,11 @@
   margin-top: 1px;
   font-size: 9px;
 }
-.pvp-arena .touch-controls :is(.touch-fire, .touch-rocket) > svg {
+:is(.pvp-arena, .combat-panel) .touch-controls :is(.touch-fire, .touch-rocket) > svg {
   width: 42%;
   transform: translateY(-28%);
 }
-.pvp-arena .touch-controls button:has(.touch-ammo path) > svg { visibility: hidden; }
+:is(.pvp-arena, .combat-panel) .touch-controls button:has(.touch-ammo path) > svg { visibility: hidden; }
 .touch-ammo {
   position: absolute;
   inset: 0;
@@ -175,9 +176,9 @@
   .pvp-arena.touch-mode .combat-compass { display: none; }
   .pvp-arena.touch-mode .enemy-count { top: var(--top); }
 }
-.pvp-arena .touch-controls button { padding: 0; border-radius: 50%; }
-.pvp-arena .touch-controls .touch-fire { border-color: #baff50bf; }
-.pvp-arena .touch-controls button:active { background: #577939bd; }
+:is(.pvp-arena, .combat-panel) .touch-controls button { padding: 0; border-radius: 50%; }
+:is(.pvp-arena, .combat-panel) .touch-controls .touch-fire { border-color: #baff50bf; }
+:is(.pvp-arena, .combat-panel) .touch-controls button:active { background: #577939bd; }
 .pvp-arena .pvp-weapons button[aria-pressed=true] {
   background: #223827;
   color: var(--signal);

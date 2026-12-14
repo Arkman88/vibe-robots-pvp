@@ -3,11 +3,11 @@ import { useSyncExternalStore } from 'react'
 import { type TrainingHud } from '../modelViewer/createTrainingFire'
 import { REFILL_SECONDS, RELOAD_SECONDS } from '../robots/argus/weapons/createArgusAmmo'
 
-type Props = { hud: TrainingHud, secondaryDelay?: number }
+type Props = { hud: Pick<TrainingHud, 'ammo'> & Partial<Pick<TrainingHud, 'slots' | 'selected'>>, secondaryDelay?: number }
 
-export const PvpTouchAmmo = ({ hud: { ammo, slots, selected }, secondaryDelay }: Props) => {
+export const PvpTouchAmmo = ({ hud: { ammo, slots, selected = 1 }, secondaryDelay }: Props) => {
   const { rounds, rockets, gunTime, rocketTime } = useSyncExternalStore(ammo.subscribe, ammo.getSnapshot)
-  const weapon = slots[selected - 2]?.ammo
+  const weapon = slots?.[selected - 2]?.ammo
   const secondary = secondaryDelay !== undefined
   const count = secondary ? rockets : weapon?.rounds ?? rounds
   const remaining = secondary ? rocketTime : weapon?.remaining ?? gunTime

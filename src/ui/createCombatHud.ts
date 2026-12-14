@@ -18,7 +18,8 @@ type HudTarget = {
 
 export const createCombatHud = (
   root: HTMLDivElement, camera: PerspectiveCamera, feedback: ReturnType<typeof createCombatFeedback>,
-  bounds: { range?: number, clearPath: (from: Vector3, to: Vector3, id: number) => boolean }, touch = false
+  bounds: { range?: number, clearPath: (from: Vector3, to: Vector3, id: number) => boolean }, touch = false,
+  onDash?: (tenths: number) => void
 ) => {
   const rangeSquared = (bounds.range ?? 46) ** 2
   const add = (className: string) => {
@@ -31,7 +32,7 @@ export const createCombatHud = (
   const sight = add('combat-sight')
   const marker = add('combat-hit')
   const compass = add('combat-compass')
-  const dash = add('combat-dash')
+  const dash = onDash ? undefined : add('combat-dash')
   const targets = Array.from(feedback.incoming, () => ({
     warning: add('combat-direction'), bar: add('combat-bar'), point: new Vector3(), hp: -1, armor: -1, visible: false
   }))
@@ -70,10 +71,13 @@ export const createCombatHud = (
       }
       if (tenths !== cooldown) {
         cooldown = tenths
-        const label = tenths > 0 ? (tenths / 10).toFixed(1) + ' с' : 'РЫВОК'
+        onDash?.(tenths)
+        if (dash) {
+          const label = tenths > 0 ? (tenths / 10).toFixed(1) + ' с' : 'РЫВОК'
 
-        dash.textContent = touch ? (tenths > 0 ? 'РЫВОК · ' + label : label) : 'SHIFT  ' + label + '     SPACE  ПРЫЖОК'
-        dash.classList.toggle('charging', tenths > 0)
+          dash.textContent = touch ? (tenths > 0 ? 'РЫВОК · ' + label : label) : 'SHIFT  ' + label + '     SPACE  ПРЫЖОК'
+          dash.classList.toggle('charging', tenths > 0)
+        }
       }
       camera.updateMatrixWorld()
       for (const { id, teamColor, hp, maxHp = ENEMY_MAX_HP, armor = 0, maxArmor = 0, name, height, model: { position } } of enemies) {

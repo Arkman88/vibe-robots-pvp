@@ -23,10 +23,11 @@ type Options = {
   camera: PerspectiveCamera
   labels: HTMLElement
   bounds: ReturnType<typeof createAshfallBounds>
+  groups: readonly { alert: boolean }[]
   targets: Sentry[]
 }
 
-export const createSentryStream = ({ scene, camera, labels, bounds, targets }: Options) => {
+export const createSentryStream = ({ scene, camera, labels, bounds, groups, targets }: Options) => {
   const loader = new GLTFLoader()
   const assets = new Map<PatrolRole, { asset?: GLTF, failed: boolean }>()
   const geometry = new BoxGeometry()
@@ -226,7 +227,7 @@ export const createSentryStream = ({ scene, camera, labels, bounds, targets }: O
         const instance = live.get(unit)
         const near = Math.abs(home.z - player.z) < (instance ? 61 : 52)
 
-        if (hp > 0 && near) {
+        if (hp > 0 && (near || groups[unit.group]?.alert)) {
           const slot = assets.get(role)
 
           needed.add(role)

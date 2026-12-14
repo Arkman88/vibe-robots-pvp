@@ -39,6 +39,10 @@ import { GROUND_Y, SPAWNS } from '../maps/ashfall/ashfallLayout'
 import { createEnemySquad } from '../ai/createEnemySquad'
 import { DuelHud } from '../ui/DuelHud'
 import { FullscreenButton } from '../ui/FullscreenButton'
+import { DASH_SECONDS } from '../robots/argus/createArgusManeuver'
+import { PRIMARY_WEAPONS } from '../robots/argus/weapons/primaryWeapons'
+import { PvpTouchAmmo } from '../ui/PvpTouchAmmo'
+import '../ui/pvpWeapons.css'
 import { ArgusHud } from '../ui/ArgusHud'
 import { createArgusAmmo } from '../robots/argus/weapons/createArgusAmmo'
 import { createPlayerController } from '../player/createPlayerController'
@@ -110,6 +114,8 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
   const [settings, setSettings] = useState(storage.settings)
   const preferences = useRef(settings)
   const [modules] = useState(createCombatModules)
+  const [dashTenths, setDashTenths] = useState(0)
+  const [dashDuration, setDashDuration] = useState(DASH_SECONDS)
   const [ammo] = useState(createArgusAmmo)
   const overlay = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -247,7 +253,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
     const tags = labels.current
 
     if (current && overlay.current && tags) {
-      const hud = createCombatHud(overlay.current, camera, feedback, bounds, Boolean(touch))
+      const hud = createCombatHud(overlay.current, camera, feedback, bounds, Boolean(touch), setDashTenths)
       const lightMode = navigator.hardwareConcurrency <= 4 || (Boolean(touch) && devicePixelRatio >= 2)
       const renderer = new WebGLRenderer({ canvas: current, antialias: !lightMode })
       let yaw = Math.PI
@@ -465,6 +471,7 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
             healed = false
             stats = argusStats(loadout)
             setMaxHp(stats.maxHp)
+            setDashDuration(stats.dashSeconds)
             ending?.reset()
             ending = undefined
             attempt = attemptId
@@ -803,10 +810,13 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
       {soundError && <span role="alert">Не удалось воспроизвести звук</span>}
     </GameMenu>}
     {storageError && <div className="storage-error" role="alert">Не удалось сохранить данные в браузере</div>}
-    <div className={touch ? 'viewport touch-mode' : 'viewport'}>
+    <div className={touch ? 'viewport combat-panel touch-mode' : 'viewport combat-panel'}>
       {document.fullscreenEnabled && (paused || over === false) && <FullscreenButton />}
       {touch && status === '' && paused === false && over === false &&
-        <TouchControls input={touch} onAction={(action, pressed) => touchAction.current?.(action, pressed)} />}
+        <TouchControls input={touch} fireLabel={PRIMARY_WEAPONS[ammo.weapon].name}
+          fireMeter={<PvpTouchAmmo hud={{ ammo }} />}
+          secondaryMeter={<PvpTouchAmmo hud={{ ammo }} secondaryDelay={0} />}
+          onAction={(action, pressed) => touchAction.current?.(action, pressed)} />}
       <canvas tabIndex={0} ref={canvas} />
       <div className="patrol-tags" ref={labels} hidden={!inCareer || paused || over} />
       {inCareer && showHud && menu === null && (objective || (kitAvailable && health.player < maxHp / 2)) &&
@@ -814,10 +824,20 @@ export const NvidraScene = ({ onLeave, touchMode, blocked }: SceneProps) => {
           {bossHp !== undefined && <div>Молот · Фаза {hammerPhase(bossHp)} · {bossHp} / {ROLES.hammer.hp} HP</div>}
           {kitAvailable && health.player < maxHp / 2 && <div>✚ Аптечка на западе · +{DUEL_MISSION.kit.hp} HP</div>}
         </div>}
-      {inCareer && showHud && paused === false && <ModuleHud modules={modules} touch={Boolean(touch)}
-        activate={() => touchAction.current?.('module', true)} />}
-      {showHud && <ArgusHud ammo={ammo} />}
-      {status === '' && showHud && <DuelHud robotName={robotProfile?.name} health={health} maxHp={maxHp} damageEvent={damageEvent} />}
+      {showHud && touch === undefined && <ArgusHud ammo={ammo} />}
+      {status === '' && showHud && <DuelHud robotName={robotProfile?.name} health={health} maxHp={maxHp} damageEvent={damageEvent}>
+        <div className="pvp-ability">
+          <div className="pvp-ability-title">
+            {touch === undefined && <kbd>Shift</kbd>}
+            Рывок
+            <strong>{dashTenths > 0 ? (dashTenths / 10).toFixed(1) + ' с' : 'Готов'}</strong>
+          </div>
+          <progress aria-label="Готовность рывка" max={dashDuration} value={Math.max(0, dashDuration - dashTenths / 10)} />
+          {touch === undefined && <small>Пробел · Прыжок</small>}
+        </div>
+        {inCareer && paused === false && <ModuleHud modules={modules} touch={Boolean(touch)}
+          activate={() => touchAction.current?.('module', true)} />}
+      </DuelHud>}
       <div ref={overlay} className="combat-hud" aria-hidden="true" hidden={Boolean(status) || paused || over} />
     </div>
   </>

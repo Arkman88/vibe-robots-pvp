@@ -39,6 +39,7 @@ export const createTrainingBots = (
     const waypoint = new Vector3()
     const blockers = [pilot, ...targets.filter(other => other !== fighter)]
     const preferred = 9 + index * 2
+    let pursuing = false
     let visible = false
     let timer = 0
     let burst = 0
@@ -49,13 +50,15 @@ export const createTrainingBots = (
       plan() {
         if (fighter.health > 0) {
           const sight = body.distanceTo(pilot.body) <= ENGAGE_METERS && trace.visible(body, pilot.body)
-          const pickup = fighter.kit.full === false && sight === false ?
+          const engaged = pursuing || sight || fighter.health < stats.hp
+          const pickup = fighter.kit.full === false && engaged === false ?
             supplies?.points.find(point => point.remaining === 0 && position.distanceToSquared(point.position) < 225 &&
               routes.clear(position, point.position)) : undefined
 
           if (sight && visible === false) {
             timer = .6 + index * .15
           }
+          pursuing = engaged
           visible = sight
           waypoint.copy(pickup?.position ?? routes.next(position, player.position))
           if (sight === false) {

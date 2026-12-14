@@ -61,7 +61,7 @@ test('all patrol legs are navigable and the entrance stays safe', () => {
   assert.equal(battle.groups.some(group => group.alert), false)
 })
 
-test('shots alert only the local squad and sentries return when the player leaves', () => {
+test('shots alert only the local squad and sentries pursue beyond their sector', () => {
   const { battle, advance } = setup()
   const squad = battle.groups[1]
   const guard = squad.members[2]
@@ -72,8 +72,8 @@ test('shots alert only the local squad and sentries return when the player leave
   assert.equal(battle.groups[2].alert, false)
   assert.ok(guard.position.distanceTo(guard.home) > 2)
   advance(at(0, 0), 360)
-  assert.equal(squad.alert, false)
-  assert.ok(guard.position.distanceTo(guard.home) < .25)
+  assert.equal(squad.alert, true)
+  assert.ok(guard.position.distanceTo(guard.home) > 10)
 })
 
 test('guardian keeps the field facing the player through attacks and preserves energy on respawn', () => {
@@ -193,9 +193,9 @@ test('sniper backs away and a telegraphed shot misses a moving player', () => {
 
 test('the stream shares role loads and discards models that arrive after leaving a sector', async t => {
   const bounds = createAshfallBounds('canyon')
-  const { targets } = createCanyonBattle(bounds)
+  const { groups, targets } = createCanyonBattle(bounds)
   const scene = new Scene()
-  const stream = createSentryStream({ scene, camera: new PerspectiveCamera(), bounds, targets })
+  const stream = createSentryStream({ scene, camera: new PerspectiveCamera(), bounds, groups, targets })
   const requests = []
   const loads = []
   let disposed = 0
@@ -417,7 +417,7 @@ test('the citadel requests Hammer before capture while his combat stays locked',
   const { boss } = battle
   const requests = []
   const stream = createSentryStream({
-    scene: new Scene(), camera: new PerspectiveCamera(), bounds, targets: [boss]
+    scene: new Scene(), camera: new PerspectiveCamera(), bounds, groups: battle.groups, targets: [boss]
   })
 
   t.mock.method(GLTFLoader.prototype, 'loadAsync', path => {
@@ -528,7 +528,7 @@ test('Hammer stays visible at the gates through capture and respawn even if LOD 
   const scene = new Scene()
   const player = at(0, 220)
   const labels = { append() {}, ownerDocument: { createElement: () => ({ style: {}, remove() {} }) } }
-  const stream = createSentryStream({ scene, camera: new PerspectiveCamera(), bounds, labels, targets: [boss] })
+  const stream = createSentryStream({ scene, camera: new PerspectiveCamera(), bounds, labels, groups: battle.groups, targets: [boss] })
   const file = readFileSync(new URL('../public/assets/hammer/hammer.glb', import.meta.url))
   const asset = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '')
 
