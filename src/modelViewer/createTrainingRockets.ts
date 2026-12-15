@@ -38,13 +38,13 @@ export const createTrainingRockets = (
           destination.copy(trace.destination)
           trace.direct([], pilot.body, origin, destination)
           flights.launch('pilot', 1, style, origin, trace.destination)
-          visuals.update(0, flights.snapshot(), aim.position)
+          visuals.update(0, flights.currentRockets(), aim.position)
           feedback.shot(true)
         }
       },
       updateProjectiles(delta: number) {
         flights.advance(delta)
-        visuals.update(delta, flights.snapshot(), aim.position)
+        visuals.update(delta, flights.currentRockets(), aim.position)
       },
       dispose: visuals.dispose
     }

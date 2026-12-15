@@ -22,6 +22,7 @@ const { createPreviewRack } = await import('../src/modelViewer/createPreviewRack
 const { previewModules, previewSlots } = await import('../src/modelViewer/previewModules.ts')
 const { loadArgusRack } = await import('../src/modelViewer/loadArgusRack.ts')
 
+const { mergePaintedParts } = await import('../src/modelViewer/mergePaintedParts.ts')
 const { loadArenaRobot } = await import('../src/modelViewer/loadArenaRobot.ts')
 const { arenas } = await import('../src/maps/pvp/arenas.ts')
 
@@ -38,6 +39,8 @@ const { createTrainingRockets } = await import('../src/modelViewer/createTrainin
 const { createTrainingAudio } = await import('../src/modelViewer/createTrainingAudio.ts')
 
 const { createOnlineMotion } = await import('../src/modelViewer/createOnlineMotion.ts')
+const { createFlights } = await import('../src/combat/pvp/createFlights.ts')
+const { HULL_WEAPONS } = await import('../src/combat/pvp/hullWeapons.ts')
 const { createOnlineRockets } = await import('../src/modelViewer/createOnlineRockets.ts')
 
 hooks.deregister()
@@ -454,6 +457,53 @@ const loadDebrisAsset = path => {
 
   return new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '')
 }
+
+test('PvP · объединение сохраняет треугольники и окраску каждого подвижного узла', async () => {
+  const paths = [
+    '/assets/spectre/spectre.glb', '/assets/titan/titan.glb',
+    ...previewModules.map(([id]) => '/assets/pvp-modules/' + id + '.glb')
+  ]
+  const capture = scene => {
+    const triangles = []
+    let calls = 0
+
+    scene.traverse(mesh => {
+      if (mesh.isMesh) {
+        const { geometry: { attributes: { position, normal, color }, index }, material } = mesh
+        const surface = [mesh.parent.uuid, material.metalness, material.roughness,
+          material.emissiveIntensity, ...material.emissive.toArray()].join(',')
+        const vertices = []
+
+        calls++
+        for (let i = 0; i < position.count; i++) {
+          const rgb = color ? [color.getX(i), color.getY(i), color.getZ(i)] : material.color.toArray()
+
+          vertices.push([position.getX(i), position.getY(i), position.getZ(i),
+            normal.getX(i), normal.getY(i), normal.getZ(i), ...rgb.map(Math.fround)].join(','))
+        }
+        for (let i = 0; i < index.count; i += 3) {
+          triangles.push([surface, vertices[index.getX(i)], vertices[index.getX(i + 1)], vertices[index.getX(i + 2)]].join('|'))
+        }
+      }
+    })
+    return { calls, triangles: triangles.sort() }
+  }
+
+  for (const path of paths) {
+    const asset = await loadDebrisAsset(path)
+    const before = capture(asset.scene)
+
+    mergePaintedParts(asset)
+    const after = capture(asset.scene)
+
+    assert.equal(after.triangles.length, before.triangles.length, path)
+    assert.ok(after.triangles.every((triangle, i) => triangle === before.triangles[i]), path)
+    assert.ok(after.calls <= before.calls, path)
+    if (path.includes('/pvp-modules/') === false) {
+      assert.ok(after.calls < before.calls, path)
+    }
+  }
+})
 
 for (const model of previewModels.filter(({ wreck, model }) => wreck && model.endsWith('/lod1.glb') === false)) {
   test(model.name + ' breaks apart in four keys, settles and replays', async t => {
@@ -1558,6 +1608,53 @@ test('Комнаты · движение трёх моделей, звук сп�
     robot.dispose()
     assert.equal(scene.children.length, 0)
   }
+})
+
+test('PvP · после залпа Spectre слот получает новые координаты, владельца и направление', () => {
+  const flights = createFlights([], () => true, () => {})
+  const { gap, count } = HULL_WEAPONS.spectre.secondary
+  const origin = new Vector3()
+  const end = new Vector3(0, 0, 30)
+
+  flights.launch('a', 1, 'spectre', origin, end)
+  assert.equal(flights.currentRockets().length, 1)
+  flights.advance(gap * (count - 1))
+  const salvo = [...flights.currentRockets()]
+  const ids = salvo.map(({ id }) => id)
+
+  assert.equal(salvo.length, count)
+  flights.advance(2)
+  assert.equal(flights.currentRockets().length, 0)
+  flights.launch('b', 2, 'titan', end, origin)
+  const [rocket] = flights.currentRockets()
+
+  assert.ok(salvo.includes(rocket))
+  assert.equal(ids.includes(rocket.id), false)
+  assert.equal(rocket.owner, 'b')
+  assert.equal(rocket.style, 'titan')
+  assert.deepEqual(rocket.position, end.toArray())
+  assert.deepEqual(rocket.direction, [0, 0, -1])
+})
+
+test('Комнаты · замена ракеты в одном кадре сохраняет летящую плазму', () => {
+  const scene = new Scene()
+  const rockets = createOnlineRockets(scene)
+  const listener = new Vector3()
+  const first = { id: 1, style: 'argus', position: [1, 0, 0], direction: [1, 0, 0] }
+  const plasma = { ...first, id: 2, style: 'titan', position: [2, 0, 0] }
+  const next = { ...first, id: 3, position: [3, 0, 0] }
+
+  rockets.update(0, [first, plasma], listener)
+  const missile = scene.children.find(child => child.position.x === 1)
+  const ball = scene.children.find(child => child.position.x === 2)
+
+  rockets.update(0, [plasma, next], listener)
+  assert.equal(missile.parent, scene)
+  assert.deepEqual(missile.position.toArray(), next.position)
+  assert.equal(ball.parent, scene)
+  assert.deepEqual(ball.position.toArray(), plasma.position)
+  rockets.dispose()
+  assert.equal(scene.children.length, 0)
 })
 
 test('Комнаты · ракета оставляет след, звуки пуска и попадания играют однократно', () => {

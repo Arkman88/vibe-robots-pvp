@@ -1,12 +1,14 @@
 import { AnimationMixer, BoxGeometry, Group, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three'
 import { type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 
+import { mergePaintedParts } from './mergePaintedParts'
 import { createModuleEffects } from './createModuleEffects'
 import { rackStyles, type RackStyle } from './previewModules'
 
 export const createMountedModule = (
-  { scene, animations }: GLTF, socket: Object3D, style: RackStyle, group: Object3D, id: string
+  asset: GLTF, socket: Object3D, style: RackStyle, group: Object3D, id: string
 ) => {
+  const { scene, animations } = asset
   const { scale, shell, status, center, side } = rackStyles[style]
   const height = socket.name === 'Mount_Core' ? center : side
   const frame = new Group()
@@ -47,6 +49,7 @@ export const createMountedModule = (
       }
     }
   })
+  mergePaintedParts(asset)
   socket.add(frame)
   return {
     muzzle: effects?.muzzle,

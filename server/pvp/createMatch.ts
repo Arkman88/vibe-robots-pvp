@@ -206,7 +206,7 @@ export const createMatch = (arena: Arena, members: Member[], difficulty: number,
     snapshot() {
       const fighters = players.map(({ id, position: { x, y, z }, control: { yaw }, health, shots, end, effect, power, kit, ability, dash, jump }) =>
         ({ id, x, y, z, yaw, hp: health, sliding: dash > 0 || ability.sliding, jumping: jump > 0, shots, end: end.toArray(), effect, power, beam: kit.weapon?.beam ?? false, equipment: kit.slots, guarding: ability.guarding }))
-      const rockets = flights.snapshot()
+      const rockets = flights.currentRockets()
       const remaining = supplies.points.map(point => point.remaining)
 
       return ({ kit, gun, ability, state }: Participant): Frame => ({

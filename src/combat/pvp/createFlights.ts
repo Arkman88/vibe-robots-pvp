@@ -1,18 +1,20 @@
 import { type Box3, Ray, Vector3 } from 'three'
-import { type Style } from '../../network/rooms'
+import { type Frame, type Style } from '../../network/rooms'
 import { HULL_WEAPONS } from './hullWeapons'
 
 type Target = { box: Box3, health: number, team: number, id: string }
-type Shot = { id: number, owner: string, team: number, style: Style, ray: Ray, remaining: number, delay: number }
+type Shot = { rocket: Frame['rockets'][number], team: number, ray: Ray, remaining: number, delay: number }
 
 export const createFlights = <T extends Target>(
   players: T[], visible: (from: Vector3, to: Vector3) => boolean, damage: (player: T, amount: number) => void
 ) => {
   const shots: Shot[] = []
+  const free: Shot[] = []
+  const rockets: Frame['rockets'] = []
   const point = new Vector3()
   const impact = new Vector3()
   let sequence = 0
-  const resolve = ({ style, team, ray }: Shot, hit?: T) => {
+  const resolve = ({ rocket: { style }, team, ray }: Shot, hit?: T) => {
     const { secondary } = HULL_WEAPONS[style]
 
     if (hit && hit.team !== team) {
@@ -41,9 +43,21 @@ export const createFlights = <T extends Target>(
       const remaining = origin.distanceTo(obstacle)
 
       for (let i = 0; i < count; i++) {
-        const ray = new Ray(origin.clone(), new Vector3().subVectors(obstacle, origin).normalize())
+        const shot = free.pop() ?? {
+          rocket: { id: 0, owner, style, position: [], direction: [] },
+          team, ray: new Ray(), remaining, delay: 0
+        }
+        const { rocket, ray } = shot
 
-        shots.push({ id: ++sequence, owner, team, style, ray, remaining, delay: gap * i })
+        rocket.id = ++sequence
+        rocket.owner = owner
+        rocket.style = style
+        shot.team = team
+        shot.remaining = remaining
+        shot.delay = gap * i
+        ray.origin.copy(origin)
+        ray.direction.subVectors(obstacle, origin).normalize().toArray(rocket.direction)
+        shots.push(shot)
       }
     },
     advance(delta: number) {
@@ -51,7 +65,7 @@ export const createFlights = <T extends Target>(
         const shot = shots[i]
 
         if (shot) {
-          const { owner, ray, style, delay } = shot
+          const { rocket: { owner, style }, ray, delay } = shot
           const travel = Math.max(0, delta - delay) * HULL_WEAPONS[style].secondary.speed
           let distance = Math.min(travel, shot.remaining)
           let hit: T | undefined
@@ -73,14 +87,24 @@ export const createFlights = <T extends Target>(
             if (hit || shot.remaining <= 0) {
               resolve(shot, hit)
               shots.splice(i, 1)
+              free.push(shot)
             }
           }
         }
       }
     },
-    snapshot() {
-      return shots.filter(shot => shot.delay === 0).map(({ id, owner, style, ray: { origin, direction } }) =>
-        ({ id, owner, style, position: origin.toArray(), direction: direction.toArray() }))
+    // Consumers render or serialize this borrowed buffer synchronously.
+    currentRockets() {
+      let count = 0
+
+      for (const { delay, rocket, ray } of shots) {
+        if (delay === 0) {
+          ray.origin.toArray(rocket.position)
+          rockets[count++] = rocket
+        }
+      }
+      rockets.length = count
+      return rockets
     }
   }
 }

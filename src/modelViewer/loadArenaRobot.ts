@@ -1,6 +1,7 @@
 import { AnimationMixer, Box3, Mesh, type Scene, SkinnedMesh } from 'three'
 import { type GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
+import { mergePaintedParts } from './mergePaintedParts'
 import { createDestruction } from '../effects/createDestruction'
 import { type Landing } from '../maps/pvp/arenas'
 import { createArenaDrop } from '../maps/pvp/createArenaDrop'
@@ -16,7 +17,8 @@ export const loadArenaRobot = async (
   const robot = previewModels.find(({ rack }) => rack === style)
 
   if (robot) {
-    const { scene, animations } = await loader.loadAsync(robot.model)
+    const asset = await loader.loadAsync(robot.model)
+    const { scene, animations } = asset
     const { position } = scene
     const bounds = target ? new Box3().setFromObject(scene, true).translate(position.clone().negate()) : undefined
     const mixer = new AnimationMixer(scene)
@@ -59,6 +61,8 @@ export const loadArenaRobot = async (
 
         if (style === 'argus') {
           await loadArgusRack(scene, loader)
+        } else {
+          mergePaintedParts(asset)
         }
         if (target && robot.wreck) {
           const debris = await loader.loadAsync(robot.wreck)

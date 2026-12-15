@@ -1,9 +1,11 @@
 import { IcosahedronGeometry, Mesh, MeshBasicMaterial, type Scene, Vector3 } from 'three'
-import { type Frame } from '../network/rooms'
+import { type Frame, type Style } from '../network/rooms'
 import { TRAIL_SPACING } from '../robots/argus/weapons/primaryWeapons'
 import { createArgusRocket } from '../robots/argus/weapons/createArgusRocket'
 import { createImpactParticles } from '../effects/createImpactParticles'
 import { type createTrainingAudio } from './createTrainingAudio'
+
+type Visual = { model: Mesh, style: Style, spacing: number, seen: number }
 
 export const createOnlineRockets = (
   scene: Scene, audio?: ReturnType<typeof createTrainingAudio>, muzzle?: (owner: string) => Vector3 | undefined
@@ -14,7 +16,9 @@ export const createOnlineRockets = (
     spectre: new Mesh(core, new MeshBasicMaterial({ color: 0x50faff, toneMapped: false })),
     titan: new Mesh(core, new MeshBasicMaterial({ color: 0xff7421, toneMapped: false }))
   }
-  const active = new Map<number, { model: Mesh, spacing: number }>()
+  const active = new Map<number, Visual>()
+  const free: Record<Style, Visual[]> = { argus: [], titan: [], spectre: [] }
+  let frame = 0
   const point = new Vector3()
   const trail = new Vector3()
   const axis = new Vector3()
@@ -27,11 +31,22 @@ export const createOnlineRockets = (
       const amount = 1 - Math.exp(-delta * 36)
 
       particles.update(delta)
-      for (const [id, { model }] of active) {
-        if (rockets.every(shot => shot.id !== id)) {
+      frame++
+      for (const { id } of rockets) {
+        const shot = active.get(id)
+
+        if (shot) {
+          shot.seen = frame
+        }
+      }
+      for (const [id, shot] of active) {
+        if (shot.seen < frame) {
+          const { model, style } = shot
+
+          free[style].push(shot)
           active.delete(id)
           model.removeFromParent()
-          particles.explode(model.position, model.up, model.material === templates.titan.material)
+          particles.explode(model.position, model.up, style === 'titan')
           if (listener.distanceToSquared(model.position) < 625) {
             audio?.playEffect('impact')
           }
@@ -41,10 +56,13 @@ export const createOnlineRockets = (
         let shot = active.get(id)
 
         if (shot === undefined) {
-          const model = templates[style].clone()
+          const visual = free[style].pop() ?? { model: templates[style].clone(), style, spacing: 0, seen: frame }
+          const { model } = visual
           const source = style === 'argus' ? undefined : muzzle?.(owner)
 
-          shot = { model, spacing: 0 }
+          shot = visual
+          shot.spacing = 0
+          shot.seen = frame
           active.set(id, shot)
           scene.add(model)
           model.position.fromArray(position)
@@ -74,6 +92,10 @@ export const createOnlineRockets = (
     dispose() {
       for (const { model } of active.values()) {
         model.removeFromParent()
+      }
+      active.clear()
+      for (const pool of Object.values(free)) {
+        pool.length = 0
       }
       particles.dispose()
       core.dispose()
